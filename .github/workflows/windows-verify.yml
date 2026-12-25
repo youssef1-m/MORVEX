@@ -3,6 +3,11 @@ name: windows-verify
 # Manual or on a tag. Never on every push: it downloads a 1.27 GB release asset.
 on:
   workflow_dispatch:
+    inputs:
+      skip_single:
+        description: 'Skip the slow single-photo step (only the multi-photo dense test)'
+        type: boolean
+        default: false
   push:
     tags:
       - 'v*'
@@ -64,7 +69,21 @@ jobs:
           '@ | Set-Content -Encoding utf8 C:\m\imports.py
           C:\m\MORVEX\python\python.exe C:\m\imports.py
 
+      - name: OpenMVS binaries start at all
+        shell: pwsh
+        run: |
+          $ok = $true
+          foreach ($n in @('InterfaceCOLMAP','DensifyPointCloud','ReconstructMesh','TextureMesh')) {
+            $exe = "C:\m\MORVEX\openmvs\$n.exe"
+            if (-not (Test-Path $exe)) { Write-Host "MISSING $exe"; $ok = $false; continue }
+            $out = & $exe --help 2>&1 | Out-String
+            Write-Host "$n exit=$LASTEXITCODE len=$($out.Length)"
+            if ($out.Length -gt 0) { Write-Host ($out.Substring(0, [Math]::Min(300, $out.Length))) }
+          }
+          if (-not $ok) { throw "OpenMVS executables missing" }
+
       - name: Single-photo run on a public test image
+        if: ${{ inputs.skip_single != true }}
         shell: pwsh
         run: |
           $env:PYTHONPATH   = "C:\m\MORVEX\app"

@@ -49,13 +49,20 @@ def run_sfm(ws, img_dir, names, max_image_size=1600, log=print):
     log(f'mapping {time.time() - t:.1f}s')
     if not maps:
         return None
-    rec = maps[0]
-    try:
-        n_img, n_pts = rec.num_registered_images(), rec.num_points3D()
-    except AttributeError:
-        n_img, n_pts = len(rec.images), len(rec.points3D)
-    log(f'reconstruction: {n_img} images, {n_pts} points')
-    return sparse
+
+    def _counts(rec):
+        try:
+            return rec.num_registered_images(), rec.num_points3D()
+        except AttributeError:
+            return len(rec.images), len(rec.points3D)
+
+    # COLMAP can split the set into several models. Use the biggest, not the first.
+    model_id, rec = max(maps.items(), key=lambda kv: _counts(kv[1])[0])
+    n_img, n_pts = _counts(rec)
+    log(f'reconstruction: {len(maps)} model(s); best is {model_id} with {n_img} images, {n_pts} points')
+    for mid, m in sorted(maps.items()):
+        log(f'  model {mid}: {_counts(m)[0]} images, {_counts(m)[1]} points')
+    return os.path.join(sparse, str(model_id))
 
 
 def run_mvs(ws, sparse, max_image_size=1600, geom_consistency=True, log=print):
@@ -90,21 +97,28 @@ def openmvs_bin(bindir):
 def _run(cmd, log):
     import subprocess
     log('$ ' + ' '.join(os.path.basename(c) if i == 0 else c for i, c in enumerate(cmd)))
-    p = subprocess.run(cmd, capture_output=True, text=True)
+    p = subprocess.run(cmd, capture_output=True, text=True, errors='replace')
     if p.returncode != 0:
-        raise RuntimeError(f'{os.path.basename(cmd[0])} failed: {p.stderr[-400:]}')
+        tail = ((p.stdout or '')[-500:] + ' | ' + (p.stderr or '')[-500:]).strip()
+        raise RuntimeError(f'{os.path.basename(cmd[0])} failed with exit code '
+                           f'{p.returncode}: {tail or "(no output)"}')
     return p
 
 
-def run_openmvs(ws, bindir, workdir, log=print, threads=1):
+def run_openmvs(ws, bindir, workdir, log=print, threads=None, sparse_model=None):
     """Dense CPU reconstruction with OpenMVS, driven as separate executables.
 
     OpenMVS is AGPL-3.0 and is invoked as its own program, not linked into this one.
     """
     exe = (lambda n: os.path.join(bindir, n + ('.exe' if os.name == 'nt' else '')))
+    if threads is None:
+        threads = max(1, (os.cpu_count() or 2))
+    if sparse_model is None:
+        sparse_model = os.path.join(ws, 'sparse', '0')
     os.makedirs(workdir, exist_ok=True)
     scene = os.path.join(workdir, 'scene.mvs')
-    _run([exe('InterfaceCOLMAP'), '-i', ws, '-o', scene,
+    log(f'openmvs: input model {sparse_model}, {threads} threads')
+    _run([exe('InterfaceCOLMAP'), '-i', sparse_model, '-o', scene,
           '--image-folder', os.path.join(ws, 'images')], log)
     _run([exe('DensifyPointCloud'), '-t', str(threads), scene], log)
     dense = os.path.join(workdir, 'scene_dense.mvs')
@@ -156,7 +170,8 @@ def reconstruct(images, outdir, max_image_size=1600, poisson_depth=9, log=print,
     bindir = openmvs_bin(openmvs_dir)
     if dense in ('auto', 'openmvs') and bindir:
         try:
-            r = run_openmvs(ws, bindir, os.path.join(outdir, 'openmvs'), log=log)
+            r = run_openmvs(ws, bindir, os.path.join(outdir, 'openmvs'), log=log,
+                            sparse_model=sparse)
             if r.get('obj') and os.path.exists(r['obj']):
                 out.update({'engine': 'openmvs-dense', 'obj': r['obj']})
                 return out
@@ -169,7 +184,7 @@ def reconstruct(images, outdir, max_image_size=1600, poisson_depth=9, log=print,
         raise RuntimeError('OpenMVS binaries not found at ' + str(openmvs_dir))
     # fallback: coarse but real geometry from the measured sparse points
     import pycolmap
-    rec = pycolmap.Reconstruction(os.path.join(ws, 'sparse', '0'))
+    rec = pycolmap.Reconstruction(sparse)
     pts = np.array([p.xyz for p in rec.points3D.values()], dtype=np.float64)
     log(f'sparse fallback: {len(pts)} measured points')
     ply = os.path.join(outdir, 'sparse.ply')
