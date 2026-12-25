@@ -97,6 +97,8 @@ This is a different engine from the single-photo path, and it is chosen by how m
 
 `--symmetry auto|on|off` (default `auto`). When the photo's silhouette is left-right symmetric enough (score >= 0.90), the visible half is mirrored across the view plane and welded with a smoothed seam, instead of trusting the network's invented back. On an asymmetric object (a teapot with a side handle) the gate keeps it off. This is a prior, not inference: it assumes the object is symmetric, which is right for figurines and wrong for most real things.
 
+Current state, honestly: the mirrored result still has a flat back, because slicing the visible half leaves a cap plane that mirroring turns into a wall. It is behind a flag and off by default for photos that are not clearly symmetric (score below 0.90). Treat it as experimental.
+
 ## Requirements
 
 - 64-bit Windows (or Linux/macOS from source), 2 GB RAM minimum, 4 GB comfortable.

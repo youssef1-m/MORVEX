@@ -2,6 +2,21 @@
 
 All notable changes to MORVEX. The version here always matches the VERSION file.
 
+## [1.4.1] - 2026-12-25
+
+### Changed
+- Symmetry mirror plane now passes through the mesh centroid instead of x=0; the old plane
+  duplicated the geometry. Needs shapely, mapbox_earcut and rtree for the capped slice
+  (added to requirements).
+
+### Known
+- The symmetry prior still produces a flat-backed shell: slicing the visible half leaves a
+  cap plane, and mirroring that cap makes a wall instead of a plausible back. Measured on
+  the astronaut (silhouette symmetry score 0.824, forced on): 136k faces, not watertight,
+  back reads as a slab. Not good enough to ship as a quality feature; the default gate
+  (0.90) keeps it off for that photo. Next attempt must bridge to the silhouette outline
+  instead of capping flat.
+
 ## [1.4.0] - 2026-12-25
 
 ### Added

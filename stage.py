@@ -30,6 +30,7 @@ def main():
     ap.add_argument('--weights', default='/tmp/mv/dl/model_bf16.ckpt')
     ap.add_argument('--version', action='store_true')
     ap.add_argument('--crop-box', default=None, help='x0,y0,x1,y1 as 0-1 fractions')
+    ap.add_argument('--symmetry', default='auto', choices=['auto', 'on', 'off'])
     a = ap.parse_args()
     from version import VERSION
     if a.version:
@@ -94,6 +95,11 @@ def main():
         # colour the final vertex list: trimesh may merge or drop vertices on validate
         vcol = pipeline.vertex_colors(model, scene, np.asarray(mesh.vertices))
         print('vcol ok', len(vcol), len(mesh.vertices), flush=True)
+        import symmetry
+        mesh, sym = symmetry.apply(mesh, alpha, mode=a.symmetry)
+        print('symmetry', sym, flush=True)
+        if sym.get('symmetry'):
+            vcol = pipeline.vertex_colors(model, scene, np.asarray(mesh.vertices))
         t4 = time.time()
         use = vcol
         cov = None
@@ -127,7 +133,7 @@ def main():
                                       'faces': st['faces'], 'vertices': st['vertices'],
                                       'watertight': st['watertight'], 'bbox': [round(float(x), 3) for x in mesh.extents],
                                       'iou': round(iou, 4), 'color_rmse': round(rmse, 4),
-                                      'project_cov': cov,
+                                      'project_cov': cov, 'symmetry': sym,
                                       't_load': round(t2 - t1, 1), 't_mesh': round(t3 - t2, 1),
                                       't_color': round(t4 - t3, 1), 't_project': round(t5 - t4, 1),
                                       't_texture': round(t6 - t5, 1), 't_metrics': round(t7 - t6, 1),

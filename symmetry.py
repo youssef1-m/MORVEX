@@ -31,13 +31,19 @@ def mirror_mesh(mesh, axis=0, cap=True, seam_smooth=2):
     import trimesh
     normal = np.zeros(3)
     normal[axis] = 1.0
+    # mirror about the plane through the mesh centroid, not x=0: the object is not
+    # necessarily centred on the origin, and a wrong plane duplicates the geometry
+    c = float(np.asarray(mesh.vertices)[:, axis].mean())
+    origin = np.zeros(3)
+    origin[axis] = c
     half = trimesh.intersections.slice_mesh_plane(mesh, plane_normal=normal,
-                                                 plane_origin=[0, 0, 0], cap=cap)
+                                                 plane_origin=origin, cap=cap)
     if half is None or len(half.faces) == 0:
         return mesh, False
     mirrored = half.copy()
     T = np.eye(4)
     T[axis, axis] = -1.0
+    T[axis, 3] = 2.0 * c
     mirrored.apply_transform(T)
     # reversing the reflection restores outward winding
     mirrored.invert()
