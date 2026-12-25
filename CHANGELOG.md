@@ -2,6 +2,24 @@
 
 All notable changes to MORVEX. The version here always matches the VERSION file.
 
+## [1.5.0] - 2026-12-25
+
+### Added
+- OpenMVS dense CPU reconstruction for multi-photo mode: `InterfaceCOLMAP` ->
+  `DensifyPointCloud` -> `ReconstructMesh` -> `TextureMesh`, driven as separate
+  executables. Windows x64 CPU binaries (61 MB unpacked) are in the release folder.
+- Automatic, explicit fallback: when OpenMVS is missing or fails, the mesh comes from a
+  Poisson surface over the measured sparse SfM points, and the result reports
+  `engine: openmvs-dense` or `engine: poisson-sparse`. No silent downgrade.
+- `THIRD_PARTY.md` with licences, including the AGPL-3.0 note for OpenMVS.
+
+### Known
+- Dense stereo in pycolmap itself is GPU-only ("requires CUDA or HIP"), which is why
+  OpenMVS is the dense engine on CPU.
+- The dense path could not be executed in the build sandbox: the Linux OpenMVS build needs
+  GLIBC 2.38 (not present here) and the Windows build cannot run on Linux. Its first true
+  run is on a Windows machine.
+
 ## [1.4.1] - 2026-12-25
 
 ### Changed

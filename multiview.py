@@ -50,7 +50,11 @@ def run_sfm(ws, img_dir, names, max_image_size=1600, log=print):
     if not maps:
         return None
     rec = maps[0]
-    log(f'reconstruction: {rec.num_registered_images()} images, {rec.num_points3D()} points')
+    try:
+        n_img, n_pts = rec.num_registered_images(), rec.num_points3D()
+    except AttributeError:
+        n_img, n_pts = len(rec.images), len(rec.points3D)
+    log(f'reconstruction: {n_img} images, {n_pts} points')
     return sparse
 
 
@@ -70,6 +74,48 @@ def run_mvs(ws, sparse, max_image_size=1600, geom_consistency=True, log=print):
     pycolmap.stereo_fusion(ply, ws, workspace_format='COLMAP')
     log(f'fusion {time.time() - t:.1f}s -> {ply}')
     return ply
+
+
+def openmvs_bin(bindir):
+    need = ('InterfaceCOLMAP', 'DensifyPointCloud', 'ReconstructMesh')
+    exe = '.exe' if os.name == 'nt' else ''
+    if not bindir:
+        return None
+    for n in need:
+        if not os.path.exists(os.path.join(bindir, n + exe)):
+            return None
+    return bindir
+
+
+def _run(cmd, log):
+    import subprocess
+    log('$ ' + ' '.join(os.path.basename(c) if i == 0 else c for i, c in enumerate(cmd)))
+    p = subprocess.run(cmd, capture_output=True, text=True)
+    if p.returncode != 0:
+        raise RuntimeError(f'{os.path.basename(cmd[0])} failed: {p.stderr[-400:]}')
+    return p
+
+
+def run_openmvs(ws, bindir, workdir, log=print, threads=1):
+    """Dense CPU reconstruction with OpenMVS, driven as separate executables.
+
+    OpenMVS is AGPL-3.0 and is invoked as its own program, not linked into this one.
+    """
+    exe = (lambda n: os.path.join(bindir, n + ('.exe' if os.name == 'nt' else '')))
+    os.makedirs(workdir, exist_ok=True)
+    scene = os.path.join(workdir, 'scene.mvs')
+    _run([exe('InterfaceCOLMAP'), '-i', ws, '-o', scene,
+          '--image-folder', os.path.join(ws, 'images')], log)
+    _run([exe('DensifyPointCloud'), '-t', str(threads), scene], log)
+    dense = os.path.join(workdir, 'scene_dense.mvs')
+    _run([exe('ReconstructMesh'), dense], log)
+    mesh_scene = os.path.join(workdir, 'scene_dense_mesh.mvs')
+    _run([exe('TextureMesh'), '-o', os.path.join(workdir, 'textured'), mesh_scene], log)
+    obj = os.path.join(workdir, 'textured.obj')
+    if not os.path.exists(obj):
+        cands = [f for f in os.listdir(workdir) if f.endswith('.obj')]
+        obj = os.path.join(workdir, cands[0]) if cands else None
+    return {'obj': obj, 'mesh_scene': mesh_scene}
 
 
 def poisson_mesh(ply, out_stl, depth=9, density_trim=0.02, log=print):
@@ -92,13 +138,47 @@ def poisson_mesh(ply, out_stl, depth=9, density_trim=0.02, log=print):
     return out_stl
 
 
-def reconstruct(images, outdir, max_image_size=1600, poisson_depth=9, log=print):
+def reconstruct(images, outdir, max_image_size=1600, poisson_depth=9, log=print,
+                openmvs_dir=None, dense='auto'):
+    """Several photos of one object -> one mesh.
+
+    dense: 'auto' tries OpenMVS (real dense CPU reconstruction) and falls back to a
+    Poisson surface over the sparse SfM points. The result always says which one ran;
+    there is no silent downgrade.
+    """
     os.makedirs(outdir, exist_ok=True)
     ws, img_dir, names = prepare_workspace(images, outdir)
     sparse = run_sfm(ws, img_dir, names, max_image_size=max_image_size, log=log)
     if sparse is None:
         raise RuntimeError('structure-from-motion failed: no camera poses. '
                            'This usually means too few overlapping photos.')
-    ply = run_mvs(ws, sparse, max_image_size=max_image_size, log=log)
-    stl = poisson_mesh(ply, os.path.join(outdir, 'multiview.stl'), depth=poisson_depth, log=log)
-    return {'stl': stl, 'ply': ply, 'views': len(images), 'workspace': ws}
+    out = {'views': len(images), 'workspace': ws}
+    bindir = openmvs_bin(openmvs_dir)
+    if dense in ('auto', 'openmvs') and bindir:
+        try:
+            r = run_openmvs(ws, bindir, os.path.join(outdir, 'openmvs'), log=log)
+            if r.get('obj') and os.path.exists(r['obj']):
+                out.update({'engine': 'openmvs-dense', 'obj': r['obj']})
+                return out
+            raise RuntimeError('OpenMVS produced no OBJ')
+        except Exception as e:
+            if dense == 'openmvs':
+                raise
+            log('OpenMVS failed, falling back to sparse Poisson: ' + repr(e))
+    elif dense == 'openmvs':
+        raise RuntimeError('OpenMVS binaries not found at ' + str(openmvs_dir))
+    # fallback: coarse but real geometry from the measured sparse points
+    import pycolmap
+    rec = pycolmap.Reconstruction(os.path.join(ws, 'sparse', '0'))
+    pts = np.array([p.xyz for p in rec.points3D.values()], dtype=np.float64)
+    log(f'sparse fallback: {len(pts)} measured points')
+    ply = os.path.join(outdir, 'sparse.ply')
+    with open(ply, 'w') as f:
+        f.write('ply\nformat ascii 1.0\nelement vertex %d\nproperty float x\n'
+                'property float y\nproperty float z\nend_header\n' % len(pts))
+        for p in pts:
+            f.write('%.6f %.6f %.6f\n' % tuple(p))
+    stl = poisson_mesh(ply, os.path.join(outdir, 'multiview_sparse.ply'),
+                       depth=poisson_depth, log=log)
+    out.update({'engine': 'poisson-sparse', 'stl': stl, 'ply': ply})
+    return out
