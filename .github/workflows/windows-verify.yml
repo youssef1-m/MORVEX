@@ -137,6 +137,27 @@ jobs:
           Get-ChildItem C:\m\out\monstree -Recurse | Select-Object FullName,Length | Tee-Object -FilePath C:\m\multi.log -Append
           if (-not (Test-Path C:\m\out\monstree\openmvs)) { throw "OpenMVS dense stage did not run" }
 
+      - name: Every export format, including .blend
+        shell: pwsh
+        run: |
+          $env:PYTHONPATH = "C:\m\MORVEX\app"
+          @'
+          import sys, os, json, trimesh, exporters
+          m = trimesh.creation.icosphere(subdivisions=3)
+          m.visual.vertex_colors = [[200, 80, 60, 255]] * len(m.vertices)
+          out = r"C:\m\out\export_check"
+          r = exporters.export_all(m, out, "check", formats="stl,glb,obj,ply,3mf,blend,fbx")
+          print("WRITTEN", json.dumps({k: os.path.getsize(v) for k, v in r["written"].items()}))
+          print("SKIPPED", json.dumps(r["skipped"]))
+          print("COLOUR", r["colour"], "GEOMETRY_ONLY", r["geometry_only"])
+          for need in ("stl", "glb", "obj", "ply", "3mf", "blend", "fbx"):
+              if need not in r["written"]:
+                  print("MISSING_FORMAT", need, r["skipped"].get(need, ""))
+          import bpy
+          print("BPY", bpy.app.version_string)
+          '@ | Set-Content -Encoding utf8 C:\m\export_check.py
+          C:\m\MORVEX\python\python.exe C:\m\export_check.py
+
       - name: GUI import path
         shell: pwsh
         run: |
