@@ -62,18 +62,21 @@ def main():
         tag = a.args[0]
         d = os.path.join(OUT, tag)
         import torch, trimesh, texture
-        scene = torch.load(os.path.join(d, 'scene.pt'))
         rgb = np.asarray(Image.open(os.path.join(d, 'input_prepared.png')).convert('RGB'), np.uint8)
         alpha = np.asarray(Image.open(os.path.join(d, 'mask.png')), np.float32) / 255.0
         t1 = time.time()
-        print('prep done', round(t1 - t0, 1), flush=True)
         model = pipeline.load_model(weights=a.weights, dtype=a.dtype)
         t2 = time.time()
         print('model loaded', round(t2 - t1, 1), flush=True)
+        scene = torch.load(os.path.join(d, 'scene.pt'), weights_only=True)
+        print('scene loaded', tuple(scene.shape), flush=True)
         pos, faces, backend = pipeline.extract_mesh(model, scene, resolution=a.mc, slab=8)
         t3 = time.time()
+        print('extract ok', len(pos), flush=True)
         vcol = pipeline.vertex_colors(model, scene, pos)
+        print('vcol ok', flush=True)
         mesh = trimesh.Trimesh(vertices=pos, faces=faces, vertex_colors=vcol, process=True, validate=True)
+        print('trimesh ok', flush=True)
         t4 = time.time()
         use = vcol
         cov = None
@@ -85,9 +88,9 @@ def main():
         name = tag
         glb = os.path.join(d, f'{name}_mc{a.mc}.glb')
         if a.texture:
-            uvs, tfaces, _ = texture.unwrap(mesh.vertices, mesh.faces)
-            tex, _c = texture.bake_vertex_colors(uvs, tfaces, use, res=a.texture)
-            tm = trimesh.Trimesh(vertices=mesh.vertices, faces=tfaces, process=False)
+            uvs, tfaces, vmap = texture.unwrap(mesh.vertices, mesh.faces)
+            tex, _c = texture.bake_vertex_colors(uvs, tfaces, use[vmap], res=a.texture)
+            tm = trimesh.Trimesh(vertices=np.asarray(mesh.vertices)[vmap], faces=tfaces, process=False)
             tm.visual = trimesh.visual.TextureVisuals(uv=uvs, image=Image.fromarray(tex))
             tm.export(glb)
             Image.fromarray(tex).save(os.path.join(d, f'tex{a.texture}.png'))

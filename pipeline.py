@@ -121,8 +121,11 @@ def extract_mesh(model, scene_code, resolution=256, threshold=25.0, slab=32, mc_
     import torch
     R = resolution
     radius = float(model.renderer.cfg.radius)
+    dbg = os.environ.get('MORVEX_DEBUG')
+    if dbg: print('dbg: fp32 decoder', flush=True)
     fp32_decoder(model)
     scene_code = scene_code.float()
+    if dbg: print('dbg: start density slabs', flush=True)
     lin = torch.linspace(0.0, 1.0, R)
     dens = np.empty((R, R, R), np.float32)
     for z0 in range(0, R, slab):
@@ -134,6 +137,7 @@ def extract_mesh(model, scene_code, resolution=256, threshold=25.0, slab=32, mc_
         out = out.float()
         dens[:, :, z0:z1] = out.reshape(R, R, z1 - z0).cpu().numpy()
         del pts, out
+    if dbg: print('dbg: density done', flush=True)
     used = mc_backend
     verts = faces = None
     if used in ('auto', 'torchmcubes'):
@@ -153,6 +157,7 @@ def extract_mesh(model, scene_code, resolution=256, threshold=25.0, slab=32, mc_
                                             spacing=(1.0 / (R - 1),) * 3)
         verts, faces = v, f
         used = 'skimage'
+    if dbg: print('dbg: mc done', used, verts.shape, flush=True)
     pos = verts * (2.0 * radius) - radius
     return pos.astype(np.float32), faces.astype(np.int64), used
 
@@ -255,12 +260,12 @@ def run(image_path, outdir, mc=256, texture_res=1024, crop=True, do_texture=True
     glb_path = os.path.join(outdir, name + '.glb')
     if do_texture:
         t = time.time()
-        uvs, tfaces, _ = texture.unwrap(mesh.vertices, mesh.faces)
-        tex, _cover = texture.bake_vertex_colors(uvs, tfaces, use_cols, res=texture_res)
+        uvs, tfaces, vmap = texture.unwrap(mesh.vertices, mesh.faces)
+        tex, _cover = texture.bake_vertex_colors(uvs, tfaces, use_cols[vmap], res=texture_res)
         timings['texture_s'] = round(time.time() - t, 1)
         from PIL import Image as _I
         tex_img = _I.fromarray(tex)
-        tm = trimesh.Trimesh(vertices=mesh.vertices, faces=tfaces, process=False)
+        tm = trimesh.Trimesh(vertices=np.asarray(mesh.vertices)[vmap], faces=tfaces, process=False)
         tm.visual = trimesh.visual.TextureVisuals(uv=uvs, image=tex_img)
         tm.export(glb_path)
         out['texture_px'] = texture_res
