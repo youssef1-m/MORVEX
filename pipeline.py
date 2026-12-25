@@ -10,12 +10,23 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.environ.get('TRIPOSR_REPO') or os.path.join(HERE, 'tsr')
 if not os.path.isdir(REPO):
     REPO = '/tmp/mv/tsr_repo'
-WEIGHTS_DIR = os.environ.get('TRIPOSR_DIR', '/tmp/mv/dl')
-MODELS = os.environ.get('MORVEX_MODELS', '/tmp/mv/dl')
+def _first_dir(*cands):
+    for c in cands:
+        if c and os.path.isdir(c):
+            return c
+    return cands[0]
+
+
+# Where the weights and models live. In the portable build they sit in weights/ beside app/,
+# so that is the default; the environment variables stay for development.
+_WEIGHTS_DEFAULT = _first_dir(os.path.join(os.path.dirname(HERE), 'weights'),
+                              os.path.join(HERE, 'weights'), '/tmp/mv/dl')
+WEIGHTS_DIR = os.environ.get('TRIPOSR_DIR') or _WEIGHTS_DEFAULT
+MODELS = os.environ.get('MORVEX_MODELS') or _WEIGHTS_DEFAULT
 _MODEL = None
 
 
-SHIM = os.environ.get('MORVEX_SHIM', '/tmp/mv/shim')
+SHIM = os.environ.get('MORVEX_SHIM') or HERE
 
 
 def _stub():
