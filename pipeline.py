@@ -193,9 +193,21 @@ def project_photo_colors(pos, normals, rgb, fov=40.0, dist=1.9, front_only=True)
     return cols, ok
 
 
+def apply_crop_box(rgb, alpha, box):
+    """box = (x0, y0, x1, y1) as fractions of the image; keeps only that region."""
+    h, w = rgb.shape[:2]
+    x0 = int(max(0.0, min(box[0], box[2])) * w)
+    x1 = int(min(1.0, max(box[0], box[2])) * w)
+    y0 = int(max(0.0, min(box[1], box[3])) * h)
+    y1 = int(min(1.0, max(box[1], box[3])) * h)
+    if x1 - x0 < 8 or y1 - y0 < 8:
+        return rgb, alpha
+    return rgb[y0:y1, x0:x1], alpha[y0:y1, x0:x1]
+
+
 def run(image_path, outdir, mc=256, texture_res=1024, crop=True, do_texture=True,
         seg_model='u2net', weights=None, low_ram=False, size_mm=100.0, timings=None,
-        project=True, name=None, smooth=0, dtype='bf16'):
+        project=True, name=None, smooth=0, dtype='bf16', crop_box=None):
     import trimesh
     from PIL import Image
     import cutout, texture, render, metrics
@@ -205,10 +217,18 @@ def run(image_path, outdir, mc=256, texture_res=1024, crop=True, do_texture=True
     name = name or os.path.splitext(os.path.basename(image_path))[0]
 
     t = time.time()
-    rgb_in = np.asarray(Image.open(image_path).convert('RGB'), np.uint8)
+    _im = Image.open(image_path)
+    rgb_in = np.asarray(_im.convert('RGB'), np.uint8)
     seg_path = os.path.join(MODELS, 'u2net.onnx' if seg_model == 'u2net' else 'silueta.onnx')
     seg = cutout.Segmenter(seg_path)
-    alpha = cutout.harden(seg.mask(rgb_in))
+    alpha = cutout.embedded_alpha(_im)
+    if alpha is None:
+        alpha = cutout.harden(seg.mask(rgb_in))
+    if crop_box:
+        # manual subject box first, then segment inside it: the user knows which
+        # object they mean, the model does not
+        rgb_in, alpha = apply_crop_box(rgb_in, alpha, crop_box)
+        alpha = cutout.harden(seg.mask(rgb_in))
     rgb, alpha = cutout.prepare(rgb_in, seg, crop=crop, out_size=512, alpha=alpha)
     Image.fromarray(rgb).save(os.path.join(outdir, 'input_prepared.png'))
     Image.fromarray((alpha * 255).astype(np.uint8)).save(os.path.join(outdir, 'mask.png'))
@@ -234,9 +254,8 @@ def run(image_path, outdir, mc=256, texture_res=1024, crop=True, do_texture=True
     timings['mc_backend'] = backend
 
     t = time.time()
-    vcol = vertex_colors(model, scene[0], pos)
-    mesh = trimesh.Trimesh(vertices=pos, faces=faces, vertex_colors=vcol,
-                           process=True, validate=True)
+    mesh = trimesh.Trimesh(vertices=pos, faces=faces, process=True, validate=True)
+    vcol = vertex_colors(model, scene[0], np.asarray(mesh.vertices))
     if smooth:
         try:
             trimesh.smoothing.filter_taubin(mesh, iterations=int(smooth))

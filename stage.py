@@ -29,6 +29,7 @@ def main():
     ap.add_argument('--smooth', type=int, default=0)
     ap.add_argument('--weights', default='/tmp/mv/dl/model_bf16.ckpt')
     ap.add_argument('--version', action='store_true')
+    ap.add_argument('--crop-box', default=None, help='x0,y0,x1,y1 as 0-1 fractions')
     a = ap.parse_args()
     from version import VERSION
     if a.version:
@@ -42,9 +43,16 @@ def main():
         img, tag = a.args[0], a.args[1]
         d = os.path.join(OUT, tag)
         os.makedirs(d, exist_ok=True)
-        rgb_in = np.asarray(Image.open(img).convert('RGB'), np.uint8)
+        _im = Image.open(img)
+        rgb_in = np.asarray(_im.convert('RGB'), np.uint8)
         seg = cutout.Segmenter(os.path.join(pipeline.MODELS, 'u2net.onnx' if a.seg == 'u2net' else 'silueta.onnx'))
-        alpha = cutout.harden(seg.mask(rgb_in))
+        alpha = cutout.embedded_alpha(_im)
+        if alpha is None:
+            alpha = cutout.harden(seg.mask(rgb_in))
+        if a.crop_box:
+            box = [float(v) for v in a.crop_box.split(',')]
+            rgb_in, alpha = pipeline.apply_crop_box(rgb_in, alpha, box)
+            alpha = cutout.harden(seg.mask(rgb_in))
         rgb, alpha = cutout.prepare(rgb_in, seg, crop=not a.no_crop, out_size=512, alpha=alpha)
         Image.fromarray(rgb).save(os.path.join(d, 'input_prepared.png'))
         Image.fromarray((alpha * 255).astype(np.uint8)).save(os.path.join(d, 'mask.png'))
@@ -82,10 +90,10 @@ def main():
         pos, faces, backend = pipeline.extract_mesh(model, scene, resolution=a.mc, slab=8)
         t3 = time.time()
         print('extract ok', len(pos), flush=True)
-        vcol = pipeline.vertex_colors(model, scene, pos)
-        print('vcol ok', flush=True)
-        mesh = trimesh.Trimesh(vertices=pos, faces=faces, vertex_colors=vcol, process=True, validate=True)
-        print('trimesh ok', flush=True)
+        mesh = trimesh.Trimesh(vertices=pos, faces=faces, process=True, validate=True)
+        # colour the final vertex list: trimesh may merge or drop vertices on validate
+        vcol = pipeline.vertex_colors(model, scene, np.asarray(mesh.vertices))
+        print('vcol ok', len(vcol), len(mesh.vertices), flush=True)
         t4 = time.time()
         use = vcol
         cov = None

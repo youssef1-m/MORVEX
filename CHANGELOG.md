@@ -1,0 +1,25 @@
+# Changelog
+
+All notable changes to MORVEX. The version here always matches the VERSION file.
+
+## [1.1.0] - 2026-12-25
+
+### Added
+- Manual subject box: pass `--crop-box x0,y0,x1,y1` (fractions of the image) and the
+  pipeline crops to that region before reconstruction, then segments inside it.
+  This is the difference between modelling the object and modelling the desk behind it.
+
+### Changed
+- Colour comparison is now scale-invariant: mesh and photo are both cropped to their
+  subject before scoring, so framing differences do not distort the numbers.
+
+## [1.0.0] - 2026-12-25
+
+### Added
+- Offline photo-to-3D pipeline: U2Net cutout, crop-to-subject, TripoSR reconstruction,
+  slab-chunked marching cubes, photo-projected vertex colour, UV texture bake,
+  GLB/OBJ/STL export.
+- Real texture map in the GLB (numpy cylindrical unwrap, because xatlas segfaults here).
+- Silhouette-IoU and colour-RMSE scoring so quality changes are measured.
+- Stage-wise runner for low-memory machines; Tk window; version in the window and `--version`.
+- bf16 weights with a memory-mapped checkpoint and a meta-device skeleton: 2 GB RAM is enough.
