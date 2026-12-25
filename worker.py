@@ -25,6 +25,8 @@ def main():
     ap.add_argument('--low-ram', action='store_true')
     ap.add_argument('--size-mm', type=float, default=100.0)
     ap.add_argument('--version', action='store_true')
+    ap.add_argument('--crop-box', default=None,
+                    help='x0,y0,x1,y1 as 0-1 fractions: the object the user picked')
     args = ap.parse_args()
     from version import VERSION
     if args.version:
@@ -43,7 +45,8 @@ def main():
         image_path=args.image, outdir=args.outdir, mc=args.mc,
         texture_res=args.texture, crop=not args.no_crop, do_texture=not args.no_texture,
         seg_model=args.seg, weights=args.weights, low_ram=args.low_ram,
-        size_mm=args.size_mm, timings=timings)
+        size_mm=args.size_mm, timings=timings,
+        crop_box=[float(v) for v in args.crop_box.split(',')] if args.crop_box else None)
     res['timings'] = timings
     res['timings']['total_s'] = round(time.time() - t0, 1)
     print('RESULT ' + json.dumps(res))

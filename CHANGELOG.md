@@ -2,6 +2,22 @@
 
 All notable changes to MORVEX. The version here always matches the VERSION file.
 
+## [1.2.0] - 2026-12-25
+
+### Added
+- The window now opens a picker after you choose a photo: drag a box around the object,
+  press "Use this box", and that region is what gets reconstructed. "Skip" falls back to
+  the automatic crop. This is the default path because automatic cropping picks the
+  biggest object, which is often not the one you want.
+
+### Changed
+- `worker.py` accepts the same `--crop-box` so the box can be scripted.
+
+### Known
+- tkinter is not installed in the build sandbox, so this window change is syntax-checked
+  and logic-reviewed but not click-tested. The portable Windows build must ship a Python
+  that includes tkinter (python-build-standalone does; the official "embeddable" zip does not).
+
 ## [1.1.0] - 2026-12-25
 
 ### Added

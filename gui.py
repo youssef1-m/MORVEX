@@ -65,18 +65,80 @@ class App:
         self.log.insert('end', msg + '\n')
         self.log.see('end')
 
+    def pick_box(self, path):
+        """Let the user drag a rectangle over the object. Returns fractions or None.
+        The box is the whole point: the model does not know which object he means."""
+        try:
+            from PIL import Image, ImageTk
+        except Exception:
+            return None
+        win = tk.Toplevel(self.root)
+        win.title('Pick the object')
+        win.transient(self.root)
+        im = Image.open(path).convert('RGB')
+        maxw, maxh = 760, 540
+        scale = min(maxw / im.width, maxh / im.height, 1.0)
+        disp = im.resize((max(1, int(im.width * scale)), max(1, int(im.height * scale))))
+        photo = ImageTk.PhotoImage(disp)
+        tk.Label(win, text='Drag a box around the object you want, then press Use this box.').pack(pady=6)
+        canvas = tk.Canvas(win, width=disp.width, height=disp.height, cursor='crosshair')
+        canvas.pack()
+        canvas.create_image(0, 0, anchor='nw', image=photo)
+        canvas.image = photo
+        state = {'x0': None, 'y0': None, 'rect': None, 'box': None}
+
+        def down(ev):
+            state['x0'], state['y0'] = ev.x, ev.y
+            if state['rect']:
+                canvas.delete(state['rect'])
+            state['rect'] = canvas.create_rectangle(ev.x, ev.y, ev.x, ev.y, outline='#b3122b', width=2)
+
+        def move(ev):
+            if state['rect']:
+                canvas.coords(state['rect'], state['x0'], state['y0'], ev.x, ev.y)
+
+        def up(ev):
+            if state['x0'] is None:
+                return
+            x0, x1 = sorted((state['x0'], ev.x)); y0, y1 = sorted((state['y0'], ev.y))
+            if x1 - x0 < 8 or y1 - y0 < 8:
+                state['box'] = None
+                return
+            state['box'] = (x0 / disp.width, y0 / disp.height, x1 / disp.width, y1 / disp.height)
+
+        canvas.bind('<ButtonPress-1>', down)
+        canvas.bind('<B1-Motion>', move)
+        canvas.bind('<ButtonRelease-1>', up)
+
+        def use():
+            win.destroy()
+
+        def skip():
+            state['box'] = None
+            win.destroy()
+
+        bar = tk.Frame(win); bar.pack(pady=8)
+        tk.Button(bar, text='Use this box', command=use, bg='#b3122b', fg='white', width=16).pack(side='left', padx=6)
+        tk.Button(bar, text='Skip (automatic)', command=skip, width=16).pack(side='left', padx=6)
+        win.grab_set()
+        self.root.wait_window(win)
+        return state['box']
+
     def convert(self):
         if not self.path:
             return
+        box = self.pick_box(self.path)
         self.btn.config(state='disabled')
         name = os.path.splitext(os.path.basename(self.path))[0]
         self.outdir = os.path.join(HERE, 'output', name)
         cmd = [sys.executable, os.path.join(HERE, 'worker.py'), self.path, self.outdir,
                '--mc', '256', '--texture', '1024', '--weights', os.path.join(HERE, 'weights', 'model_bf16.ckpt')]
+        if box:
+            cmd += ['--crop-box', ','.join(f'{v:.4f}' for v in box)]
         threading.Thread(target=self.run, args=(cmd,), daemon=True).start()
 
     def run(self, cmd):
-        self.q.put('working...')
+        self.q.put('working... (one to two minutes on a laptop)')
         try:
             proc = subprocess.run(cmd, capture_output=True, text=True)
             tail = [l for l in proc.stdout.splitlines() if l.startswith(('RESULT', 'ERROR'))]
