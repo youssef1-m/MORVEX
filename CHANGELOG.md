@@ -2,6 +2,12 @@
 
 All notable changes to MORVEX. The version here always matches the VERSION file.
 
+## [1.2.2] - 2026-12-25
+
+### Added
+- `convert_weights.py`: one command for the fp32-to-bf16 conversion instead of a long
+  shell one-liner that overflowed the README code block.
+
 ## [1.2.1] - 2026-12-25
 
 ### Added

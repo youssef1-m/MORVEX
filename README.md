@@ -61,7 +61,7 @@ The code is portable; a Mac build is a packaging step (same packer, Apple wheels
 ```
 python -m venv venv && venv/bin/pip install -r requirements.txt
 python download_weights.py weights
-python -c "import torch; c=torch.load('weights/model.ckpt',map_location='cpu',mmap=True); torch.save({k:(v.to(torch.bfloat16) if torch.is_floating_point(v) else v) for k,v in c.items()},'weights/model_bf16.ckpt')"
+python convert_weights.py weights
 python gui.py
 ```
 
