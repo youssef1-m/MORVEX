@@ -158,6 +158,26 @@ jobs:
           '@ | Set-Content -Encoding utf8 C:\m\export_check.py
           C:\m\MORVEX\python\python.exe C:\m\export_check.py
 
+      - name: Screenshot the window
+        shell: pwsh
+        run: |
+          $env:PYTHONPATH = "C:\m\MORVEX\app"
+          $env:MORVEX_MODELS = "C:\m\MORVEX\weights"
+          New-Item -ItemType Directory -Force -Path C:\m\out | Out-Null
+          $p = Start-Process -FilePath "C:\m\MORVEX\python\python.exe" `
+               -ArgumentList "C:\m\MORVEX\app\gui.py" -PassThru
+          Start-Sleep -Seconds 15
+          Add-Type -AssemblyName System.Windows.Forms
+          Add-Type -AssemblyName System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          $g = [System.Drawing.Graphics]::FromImage($bmp)
+          $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $bmp.Save("C:\m\out\gui.png")
+          $g.Dispose(); $bmp.Dispose()
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          Write-Host "screenshot bytes: $((Get-Item C:\m\out\gui.png).Length)"
+
       - name: GUI import path
         shell: pwsh
         run: |

@@ -1,16 +1,47 @@
-"""Simple desktop window: pick a photo, press Convert, get GLB/OBJ/STL.
+"""MORVEX window: dark, in his own palette, one photo in and files out.
 
-Runs the same pipeline as worker.py. Kept deliberately plain so it works on a
-school laptop with no admin rights and no internet.
+Local only. No account, no key, no network. The window never invents anything: it runs
+worker.py and shows what came back.
 """
-import os, queue, subprocess, sys, threading
+import os
+import queue
+import subprocess
+import sys
+import threading
 import tkinter as tk
-from tkinter import filedialog, messagebox, simpledialog
+from tkinter import filedialog, messagebox
 
 from version import VERSION
 import preflight
+import exporters
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+
+# His identity sheet, used as given.
+BG = '#050408'          # Deep Space
+PANEL = '#070510'       # Emblem Base
+VIOLET = '#5E1AD8'      # accent
+VIOLET_LIGHT = '#B474FA'  # accent, light
+TEXT = '#C1B0DA'        # Lavender White
+MUTED = '#4F4670'       # Metal Mid, secondary text
+
+FONT = 'Segoe UI'
+FORMAT_LABELS = [('stl', 'STL (print)'), ('glb', 'GLB'), ('blend', 'Blender .blend'),
+                 ('obj', 'OBJ + texture'), ('ply', 'PLY'), ('fbx', 'FBX'), ('3mf', '3MF')]
+DEFAULT_ON = ('stl', 'glb', 'blend')
+
+
+def _dark_title_bar(root):
+    """Windows only: ask DWM for a dark title bar so the frame matches the window."""
+    try:
+        import ctypes
+        root.update_idletasks()
+        hwnd = ctypes.windll.user32.GetParent(root.winfo_id())
+        for attr in (20, 19):  # DWMWA_USE_IMMERSIVE_DARK_MODE, older builds use 19
+            ctypes.windll.dwmapi.DwmSetWindowAttribute(
+                hwnd, attr, ctypes.byref(ctypes.c_int(1)), ctypes.sizeof(ctypes.c_int))
+    except Exception:
+        pass
 
 
 class App:
@@ -18,35 +49,98 @@ class App:
         self.root = root
         self.path = None
         self.q = queue.Queue()
-        root.title(f'MORVEX {VERSION} - photo to 3D')
-        self.set_icon(root)
-        root.geometry('560x380')
-        tk.Label(root, text='MORVEX', font=('Segoe UI', 20, 'bold')).pack(pady=(14, 0))
-        tk.Label(root, text=f'version {VERSION}', fg='#777', font=('Segoe UI', 9)).pack()
-        tk.Label(root, text='Pick one photo of a single object, then press Convert.',
-                 font=('Segoe UI', 10)).pack(pady=(0, 10))
-        self.lbl = tk.Label(root, text='no photo chosen', fg='#555')
-        self.lbl.pack()
-        q = tk.Frame(root); q.pack(pady=(2, 4))
-        tk.Label(q, text='Quality:', font=('Segoe UI', 9)).pack(side='left')
-        self.quality = tk.StringVar(value='fast')
-        tk.OptionMenu(q, self.quality, 'fast', 'high').pack(side='left', padx=6)
-        self.qnote = tk.Label(q, text='fast: about 1-2 minutes', fg='#777',
-                              font=('Segoe UI', 9))
-        self.qnote.pack(side='left')
-        self.quality.trace_add('write', lambda *a: self.describe_quality())
-        tk.Button(root, text='Choose photo...', command=self.choose, width=22).pack(pady=8)
-        self.btn = tk.Button(root, text='Convert', command=self.convert, width=22,
-                             bg='#b3122b', fg='white', state='disabled')
-        self.btn.pack(pady=4)
-        self.log = tk.Text(root, height=10, width=64)
-        self.log.pack(pady=8)
         self.outdir = None
+        self.fmt_vars = {}
+        root.title('MORVEX %s - photo to 3D' % VERSION)
+        root.configure(bg=BG)
+        self.set_icon(root)
+        _dark_title_bar(root)
+        root.geometry('600x720')
+        root.minsize(560, 680)
+
+        self.header_img = self._load_header(root)
+        if self.header_img is not None:
+            tk.Label(root, image=self.header_img, bg=BG, bd=0).pack(pady=(10, 2))
+        else:
+            tk.Label(root, text='MORVEX', font=(FONT, 20, 'bold'), bg=BG, fg=TEXT).pack(pady=(14, 0))
+
+        tk.Label(root, text='photo to 3D   .   version %s' % VERSION, font=(FONT, 9),
+                 bg=BG, fg=MUTED).pack()
+        tk.Label(root, text='Fully local. Free. No account, no key, works offline.',
+                 font=(FONT, 9), bg=BG, fg=MUTED).pack(pady=(2, 10))
+
+        # drop zone / file picker
+        zone = tk.Frame(root, bg=PANEL, highlightbackground=VIOLET, highlightthickness=1)
+        zone.pack(fill='x', padx=18)
+        self.lbl = tk.Label(zone, text='No photo yet. Click here to choose one.',
+                            font=(FONT, 10), bg=PANEL, fg=TEXT, pady=18, cursor='hand2')
+        self.lbl.pack(fill='x')
+        self.lbl.bind('<Button-1>', lambda e: self.choose())
+        tk.Label(zone, text='One object, plain background, whole object in frame.',
+                 font=(FONT, 8), bg=PANEL, fg=MUTED).pack(pady=(0, 10))
+
+        # quality
+        qrow = tk.Frame(root, bg=BG)
+        qrow.pack(fill='x', padx=18, pady=(12, 0))
+        tk.Label(qrow, text='Quality', font=(FONT, 10, 'bold'), bg=BG, fg=TEXT).pack(anchor='w')
+        self.quality = tk.StringVar(value='fast')
+        for value, text in (('fast', 'Fast   -  about 1-2 minutes'),
+                            ('high', 'High   -  more detail, about 4-6 minutes')):
+            tk.Radiobutton(qrow, text=text, value=value, variable=self.quality,
+                           font=(FONT, 9), bg=BG, fg=TEXT, selectcolor=PANEL,
+                           activebackground=BG, activeforeground=VIOLET_LIGHT,
+                           highlightthickness=0, bd=0).pack(anchor='w')
+
+        # formats
+        frow = tk.Frame(root, bg=BG)
+        frow.pack(fill='x', padx=18, pady=(10, 0))
+        tk.Label(frow, text='Files to write', font=(FONT, 10, 'bold'), bg=BG,
+                 fg=TEXT).pack(anchor='w')
+        grid = tk.Frame(frow, bg=BG)
+        grid.pack(fill='x')
+        for i, (key, label) in enumerate(FORMAT_LABELS):
+            var = tk.BooleanVar(value=key in DEFAULT_ON)
+            self.fmt_vars[key] = var
+            tk.Checkbutton(grid, text=label, variable=var, font=(FONT, 9), bg=BG, fg=TEXT,
+                           selectcolor=PANEL, activebackground=BG,
+                           activeforeground=VIOLET_LIGHT, highlightthickness=0,
+                           bd=0).grid(row=i // 3, column=i % 3, sticky='w', padx=(0, 14))
+        tk.Label(frow, text='STL is geometry only. GLB, OBJ, PLY, FBX, 3MF and .blend keep colour.',
+                 font=(FONT, 8), bg=BG, fg=MUTED).pack(anchor='w', pady=(2, 0))
+
+        # convert
+        self.btn = tk.Button(root, text='Convert', command=self.convert, font=(FONT, 11, 'bold'),
+                             bg=VIOLET, fg='white', activebackground=VIOLET_LIGHT,
+                             activeforeground='white', relief='flat', bd=0, pady=8,
+                             state='disabled', cursor='hand2')
+        self.btn.pack(fill='x', padx=18, pady=12)
+
+        self.status = tk.Label(root, text='Ready.', font=(FONT, 9), bg=BG, fg=MUTED)
+        self.status.pack()
+
+        self.log = tk.Text(root, height=9, bg=PANEL, fg=TEXT, insertbackground=VIOLET_LIGHT,
+                           relief='flat', bd=0, font=('Consolas', 9), padx=8, pady=6)
+        self.log.pack(fill='both', expand=True, padx=18, pady=(6, 14))
+
         root.after(200, self.drain)
 
+    def _load_header(self, root):
+        base = os.path.join(HERE, 'assets')
+        if not os.path.isdir(base):
+            base = os.path.join(HERE, '..', 'assets')
+        path = os.path.join(base, 'morvex-header-dark-1200x200.png')
+        if not os.path.exists(path):
+            return None
+        try:
+            from PIL import Image, ImageTk
+            im = Image.open(path).convert('RGB')
+            width = 560
+            im = im.resize((width, max(1, int(im.height * width / im.width))))
+            return ImageTk.PhotoImage(im)
+        except Exception:
+            return None
 
     def set_icon(self, root):
-        """Window icon from the branding assets; never generated, always the shipped file."""
         base = os.path.join(HERE, 'assets')
         if not os.path.isdir(base):
             base = os.path.join(HERE, '..', 'assets')
@@ -64,41 +158,37 @@ class App:
             except Exception:
                 continue
 
-    def describe_quality(self):
-        if self.quality.get() == 'high':
-            self.qnote.config(text='high: more detail, about 4-6 minutes')
-        else:
-            self.qnote.config(text='fast: about 1-2 minutes')
-
     def choose(self):
         p = filedialog.askopenfilename(filetypes=[('Images', '*.jpg *.jpeg *.png *.webp *.bmp')])
         if p:
             self.path = p
             self.lbl.config(text=os.path.basename(p))
             self.btn.config(state='normal')
-
+            self.status.config(text='Ready: ' + os.path.basename(p))
 
     def say(self, msg):
         self.log.insert('end', msg + '\n')
         self.log.see('end')
 
     def pick_box(self, path):
-        """Let the user drag a rectangle over the object. Returns fractions or None.
-        The box is the whole point: the model does not know which object he means."""
+        """Drag a rectangle over the object. The model cannot know which object he means."""
         try:
             from PIL import Image, ImageTk
         except Exception:
             return None
         win = tk.Toplevel(self.root)
         win.title('Pick the object')
+        win.configure(bg=BG)
         win.transient(self.root)
         im = Image.open(path).convert('RGB')
         maxw, maxh = 760, 540
         scale = min(maxw / im.width, maxh / im.height, 1.0)
         disp = im.resize((max(1, int(im.width * scale)), max(1, int(im.height * scale))))
         photo = ImageTk.PhotoImage(disp)
-        tk.Label(win, text='Drag a box around the object you want, then press Use this box.').pack(pady=6)
-        canvas = tk.Canvas(win, width=disp.width, height=disp.height, cursor='crosshair')
+        tk.Label(win, text='Drag a box around the object, then press Use this box.',
+                 bg=BG, fg=TEXT, font=(FONT, 9)).pack(pady=6)
+        canvas = tk.Canvas(win, width=disp.width, height=disp.height, bg=PANEL,
+                           highlightthickness=0, cursor='crosshair')
         canvas.pack()
         canvas.create_image(0, 0, anchor='nw', image=photo)
         canvas.image = photo
@@ -108,7 +198,8 @@ class App:
             state['x0'], state['y0'] = ev.x, ev.y
             if state['rect']:
                 canvas.delete(state['rect'])
-            state['rect'] = canvas.create_rectangle(ev.x, ev.y, ev.x, ev.y, outline='#b3122b', width=2)
+            state['rect'] = canvas.create_rectangle(ev.x, ev.y, ev.x, ev.y,
+                                                    outline=VIOLET_LIGHT, width=2)
 
         def move(ev):
             if state['rect']:
@@ -117,51 +208,63 @@ class App:
         def up(ev):
             if state['x0'] is None:
                 return
-            x0, x1 = sorted((state['x0'], ev.x)); y0, y1 = sorted((state['y0'], ev.y))
+            x0, x1 = sorted((state['x0'], ev.x))
+            y0, y1 = sorted((state['y0'], ev.y))
             if x1 - x0 < 8 or y1 - y0 < 8:
                 state['box'] = None
                 return
-            state['box'] = (x0 / disp.width, y0 / disp.height, x1 / disp.width, y1 / disp.height)
+            state['box'] = (x0 / disp.width, y0 / disp.height,
+                            x1 / disp.width, y1 / disp.height)
 
         canvas.bind('<ButtonPress-1>', down)
         canvas.bind('<B1-Motion>', move)
         canvas.bind('<ButtonRelease-1>', up)
 
-        def use():
-            win.destroy()
-
-        def skip():
-            state['box'] = None
-            win.destroy()
-
-        bar = tk.Frame(win); bar.pack(pady=8)
-        tk.Button(bar, text='Use this box', command=use, bg='#b3122b', fg='white', width=16).pack(side='left', padx=6)
-        tk.Button(bar, text='Skip (automatic)', command=skip, width=16).pack(side='left', padx=6)
+        bar = tk.Frame(win, bg=BG)
+        bar.pack(pady=8)
+        tk.Button(bar, text='Use this box', command=win.destroy, bg=VIOLET, fg='white',
+                  activebackground=VIOLET_LIGHT, relief='flat', width=16).pack(side='left', padx=6)
+        tk.Button(bar, text='Skip (automatic)', command=lambda: (state.update(box=None),
+                  win.destroy()), bg=PANEL, fg=TEXT, activebackground=VIOLET,
+                  activeforeground='white', relief='flat', width=16).pack(side='left', padx=6)
         win.grab_set()
         self.root.wait_window(win)
         return state['box']
+
+    def selected_formats(self):
+        picked = [k for k, v in self.fmt_vars.items() if v.get()]
+        return picked or list(DEFAULT_ON)
 
     def convert(self):
         if not self.path:
             return
         box = self.pick_box(self.path)
         self.btn.config(state='disabled')
+        self.status.config(text='Working...')
         name = os.path.splitext(os.path.basename(self.path))[0]
         self.outdir = os.path.join(HERE, 'output', name)
         cmd = [sys.executable, os.path.join(HERE, 'worker.py'), self.path, self.outdir,
                '--quality', self.quality.get(),
+               '--formats', ','.join(self.selected_formats()),
                '--weights', os.path.join(HERE, 'weights', 'model_bf16.ckpt')]
         if box:
-            cmd += ['--crop-box', ','.join(f'{v:.4f}' for v in box)]
+            cmd += ['--crop-box', ','.join('%.4f' % v for v in box)]
+        self.say('engine: local (offline)   quality: %s   files: %s'
+                 % (self.quality.get(), ', '.join(self.selected_formats())))
         threading.Thread(target=self.run, args=(cmd,), daemon=True).start()
 
-
     def run(self, cmd):
-        self.q.put('working... (one to two minutes on a laptop)')
+        self.q.put('working... this stays on this computer')
         try:
             proc = subprocess.run(cmd, capture_output=True, text=True)
-            tail = [l for l in proc.stdout.splitlines() if l.startswith(('RESULT', 'ERROR'))]
-            self.q.put(tail[-1] if tail else 'no result line; see log')
+            lines = [l for l in proc.stdout.splitlines() if l.startswith(('RESULT', 'ERROR'))]
+            if lines:
+                self.q.put(lines[-1][:400])
+            else:
+                self.q.put('no result line; see the log')
+            for line in proc.stdout.splitlines():
+                if line.startswith(('cleanup:', 'export ')):
+                    self.q.put(line)
         except Exception as e:
             self.q.put('failed: %r' % (e,))
         self.q.put('__done__')
@@ -172,6 +275,7 @@ class App:
                 m = self.q.get_nowait()
                 if m == '__done__':
                     self.btn.config(state='normal')
+                    self.status.config(text='Done. Files are in the output folder.')
                     if self.outdir and os.path.isdir(self.outdir):
                         try:
                             os.startfile(self.outdir)  # Windows
@@ -184,12 +288,13 @@ class App:
         self.root.after(300, self.drain)
 
 
-if __name__ == '__main__':
+def main():
     ok, problems = preflight.check()
     if not ok:
         preflight.report(problems)
         try:
-            r = tk.Tk(); r.withdraw()
+            r = tk.Tk()
+            r.withdraw()
             messagebox.showerror('MORVEX cannot start', '\n\n'.join(problems))
             r.destroy()
         except Exception:
@@ -198,3 +303,7 @@ if __name__ == '__main__':
     root = tk.Tk()
     App(root)
     root.mainloop()
+
+
+if __name__ == '__main__':
+    main()
