@@ -165,9 +165,11 @@ def run_openmvs(ws, bindir, workdir, log=print, threads=None, sparse_model=None)
     log(f'openmvs: input model {sparse_model} staged at {stage}, {threads} threads')
     _run([exe('InterfaceCOLMAP'), '-i', stage, '-o', scene,
           '--image-folder', stage_images], log, cwd=stage)
-    # OpenMVS halves the images by default (resolution-level 1); keep full resolution.
-    _run([exe('DensifyPointCloud'), '-t', str(threads), '--resolution-level', '0', scene],
-         log, cwd=stage)
+    # Full image resolution, more views fused per point, and speckle removal: the surface
+    # OpenMVS gave us at its defaults was a perforated shell.
+    _run([exe('DensifyPointCloud'), '-t', str(threads),
+          '--resolution-level', '0', '--number-views-fuse', '4', '--remove-speckles',
+          scene], log, cwd=stage)
     dense = os.path.join(stage, 'scene_dense.mvs')
     mesh_scene = os.path.join(stage, 'scene_dense_mesh.mvs')
     try:
@@ -188,11 +190,25 @@ def run_openmvs(ws, bindir, workdir, log=print, threads=None, sparse_model=None)
         # TextureMesh needs a .mvs mesh; when only the .ply is written, carry the dense
         # cloud's measured colours onto the mesh instead of shipping a grey model.
         obj = colorize_mesh(mesh_ply, os.path.join(stage, 'scene_dense.ply'),
-                            os.path.join(workdir, 'dense'), log)
+                            os.path.join(workdir, 'dense'), log,
+                            roi_points=sparse_points(sparse_model, log))
     return {'obj': obj, 'mesh_scene': mesh_scene, 'mesh_ply': mesh_ply}
 
 
-def colorize_mesh(mesh_ply, cloud_ply, out_base, log=print):
+def sparse_points(sparse_model, log=print):
+    """The measured sparse cloud: its extent is the object's region of interest."""
+    try:
+        import pycolmap
+        rec = pycolmap.Reconstruction(sparse_model)
+        pts = np.array([p.xyz for p in rec.points3D.values()], dtype=np.float64)
+        log(f'roi: {len(pts)} sparse points define the object box')
+        return pts
+    except Exception as e:
+        log('roi unavailable: ' + repr(e))
+        return None
+
+
+def colorize_mesh(mesh_ply, cloud_ply, out_base, log=print, roi_points=None):
     """Move the measured colours of the dense cloud onto the mesh vertices."""
     import open3d as o3d
     from scipy.spatial import cKDTree
@@ -207,6 +223,23 @@ def colorize_mesh(mesh_ply, cloud_ply, out_base, log=print):
     faces = np.asarray(mesh.triangles)
     if len(verts) == 0 or len(faces) == 0:
         raise RuntimeError('dense mesh is empty')
+    if roi_points is not None and len(roi_points) > 100:
+        # Keep only the surface that sits inside the measured object box, so background
+        # walls and stray sheets do not travel into the export.
+        lo = roi_points.min(0)
+        hi = roi_points.max(0)
+        pad = 0.10 * max(float((hi - lo).max()), 1e-6)
+        lo, hi = lo - pad, hi + pad
+        cen = verts[faces].mean(axis=1)
+        inside = np.all((cen >= lo) & (cen <= hi), axis=1)
+        before = len(faces)
+        faces = faces[inside]
+        used = np.unique(faces)
+        remap = np.full(len(verts), -1, dtype=np.int64)
+        remap[used] = np.arange(len(used))
+        verts = verts[used]
+        faces = remap[faces]
+        log(f'roi trim: kept {len(faces)} of {before} faces inside the object box')
     _, idx = cKDTree(pts).query(verts, k=1, workers=-1)
     rgb8 = (np.clip(cols[idx], 0.0, 1.0) * 255).astype(np.uint8)
     mesh.vertex_colors = o3d.utility.Vector3dVector(rgb8.astype(np.float64) / 255.0)
