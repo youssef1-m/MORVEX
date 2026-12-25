@@ -165,7 +165,9 @@ def run_openmvs(ws, bindir, workdir, log=print, threads=None, sparse_model=None)
     log(f'openmvs: input model {sparse_model} staged at {stage}, {threads} threads')
     _run([exe('InterfaceCOLMAP'), '-i', stage, '-o', scene,
           '--image-folder', stage_images], log, cwd=stage)
-    _run([exe('DensifyPointCloud'), '-t', str(threads), scene], log, cwd=stage)
+    # OpenMVS halves the images by default (resolution-level 1); keep full resolution.
+    _run([exe('DensifyPointCloud'), '-t', str(threads), '--resolution-level', '0', scene],
+         log, cwd=stage)
     dense = os.path.join(stage, 'scene_dense.mvs')
     mesh_scene = os.path.join(stage, 'scene_dense_mesh.mvs')
     try:
@@ -221,3 +223,70 @@ def colorize_mesh(mesh_ply, cloud_ply, out_base, log=print):
     log(f'colour transfer {time.time() - t:.1f}s: {len(verts)} vertices, '
         f'{len(faces)} faces, colours from {len(pts)} dense points')
     return obj
+
+
+def poisson_mesh(ply, out_stl, depth=9, density_trim=0.02, log=print):
+    import open3d as o3d
+    pcd = o3d.io.read_point_cloud(ply)
+    log(f'points: {len(pcd.points)}')
+    if len(pcd.points) < 1000:
+        raise RuntimeError('too few points; the photos probably did not overlap enough')
+    pcd, _ = pcd.remove_statistical_outlier(nb_neighbors=20, std_ratio=2.0)
+    pcd.estimate_normals()
+    pcd.orient_normals_consistent_tangent_plane(30)
+    mesh, densities = o3d.geometry.TriangleMesh.create_from_point_cloud_poisson(pcd, depth=depth)
+    densities = np.asarray(densities)
+    if density_trim > 0:
+        keep = densities > np.quantile(densities, density_trim)
+        mesh.remove_vertices_by_mask(~keep)
+    mesh.compute_vertex_normals()
+    o3d.io.write_triangle_mesh(out_stl, mesh)
+    log(f'mesh: {len(mesh.triangles)} triangles')
+    return out_stl
+
+
+def reconstruct(images, outdir, max_image_size=1600, poisson_depth=9, log=print,
+                openmvs_dir=None, dense='auto'):
+    """Several photos of one object -> one mesh.
+
+    dense: 'auto' tries OpenMVS (real dense CPU reconstruction) and falls back to a
+    Poisson surface over the sparse SfM points. The result always says which one ran;
+    there is no silent downgrade.
+    """
+    os.makedirs(outdir, exist_ok=True)
+    ws, img_dir, names = prepare_workspace(images, outdir)
+    sparse = run_sfm(ws, img_dir, names, max_image_size=max_image_size, log=log)
+    if sparse is None:
+        raise RuntimeError('structure-from-motion failed: no camera poses. '
+                           'This usually means too few overlapping photos.')
+    out = {'views': len(images), 'workspace': ws}
+    bindir = openmvs_bin(openmvs_dir)
+    if dense in ('auto', 'openmvs') and bindir:
+        try:
+            r = run_openmvs(ws, bindir, os.path.join(outdir, 'openmvs'), log=log,
+                            sparse_model=sparse)
+            if r.get('obj') and os.path.exists(r['obj']):
+                out.update({'engine': 'openmvs-dense', 'obj': r['obj']})
+                return out
+            raise RuntimeError('OpenMVS produced no OBJ')
+        except Exception as e:
+            if dense == 'openmvs':
+                raise
+            log('OpenMVS failed, falling back to sparse Poisson: ' + repr(e))
+    elif dense == 'openmvs':
+        raise RuntimeError('OpenMVS binaries not found at ' + str(openmvs_dir))
+    # fallback: coarse but real geometry from the measured sparse points
+    import pycolmap
+    rec = pycolmap.Reconstruction(sparse)
+    pts = np.array([p.xyz for p in rec.points3D.values()], dtype=np.float64)
+    log(f'sparse fallback: {len(pts)} measured points')
+    ply = os.path.join(outdir, 'sparse.ply')
+    with open(ply, 'w') as f:
+        f.write('ply\nformat ascii 1.0\nelement vertex %d\nproperty float x\n'
+                'property float y\nproperty float z\nend_header\n' % len(pts))
+        for p in pts:
+            f.write('%.6f %.6f %.6f\n' % tuple(p))
+    stl = poisson_mesh(ply, os.path.join(outdir, 'multiview_sparse.ply'),
+                       depth=poisson_depth, log=log)
+    out.update({'engine': 'poisson-sparse', 'stl': stl, 'ply': ply})
+    return out
