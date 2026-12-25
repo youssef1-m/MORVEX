@@ -18,6 +18,7 @@ class App:
         self.path = None
         self.q = queue.Queue()
         root.title(f'MORVEX {VERSION} - photo to 3D')
+        self.set_icon(root)
         root.geometry('560x380')
         tk.Label(root, text='MORVEX', font=('Segoe UI', 20, 'bold')).pack(pady=(14, 0))
         tk.Label(root, text=f'version {VERSION}', fg='#777', font=('Segoe UI', 9)).pack()
@@ -33,6 +34,25 @@ class App:
         self.log.pack(pady=8)
         self.outdir = None
         root.after(200, self.drain)
+
+    def set_icon(self, root):
+        """Window icon from the branding assets; never generated, always the shipped file."""
+        base = os.path.join(HERE, 'assets')
+        if not os.path.isdir(base):
+            base = os.path.join(HERE, '..', 'assets')
+        for name in ('morvex.ico', 'morvex-appicon-1024.png'):
+            path = os.path.join(base, name)
+            if not os.path.exists(path):
+                continue
+            try:
+                if name.endswith('.ico'):
+                    root.iconbitmap(path)
+                else:
+                    self._icon = tk.PhotoImage(file=path)
+                    root.iconphoto(True, self._icon)
+                return
+            except Exception:
+                continue
 
     def choose(self):
         p = filedialog.askopenfilename(filetypes=[('Images', '*.jpg *.jpeg *.png *.webp *.bmp')])
