@@ -37,6 +37,35 @@ One photo on a CPU cannot reproduce an object exactly. That is the method's ceil
 
 *Astronaut figurine on a cluttered desk, with a box drawn around him: shape IoU 0.852, colour error 0.0425. Without the box the same pipeline modelled the keyboard behind him.*
 
+## Results on the fixed test set
+
+All numbers measured on one CPU core with 2 GB of RAM. Shape IoU and colour RMSE are aligned
+(both sides cropped to their subject) so framing cannot flatter a result; higher IoU is better,
+lower RMSE is better.
+
+| test | engine | faces | shape IoU | colour RMSE | time |
+| --- | --- | --- | --- | --- | --- |
+| chair, automatic crop | TripoSR 256 | 88,728 | 0.961 | 0.152 | 40 s |
+| chair, drawn box + texture | TripoSR 256 | 102,752 | 0.964 | 0.128 | 41 s |
+| teapot, automatic crop | TripoSR 256 | 101,696 | 0.956 | 0.071 | 41 s |
+| teapot, drawn box + texture | TripoSR 256 | 88,808 | 0.972 | 0.077 | 44 s |
+| astronaut on a desk, automatic crop | TripoSR 256 | 96,424 | 0.984 * | 0.226 | 45 s |
+| astronaut on a desk, drawn box + texture | TripoSR 256 | 105,396 | 0.852 | 0.0425 | 45 s |
+| messy desk, automatic crop | TripoSR 256 | 104,188 | 0.568 * | 0.133 | 46 s |
+| Monstree, 41 photos, poses only | pycolmap SfM | - | - | - | 91 s (20.5 + 49.1 + 21.0) |
+| Monstree, sparse fallback | SfM points -> Poisson | 8,291 | n/a | n/a | +0.7 s |
+| Monstree, dense | OpenMVS | not run yet | - | - | - |
+
+\* Those two rows scored against a whole-scene mask, so the number flatters them: the model
+that came out was the keyboard and the desk, not the subject. The pictures show the truth and
+the drawn-box row is the one that counts.
+
+The Monstree rows use the public AliceVision `dataset_monstree` set (41 photos of a small toy,
+resized to 800 px). SfM succeeded and produced 1,114 measured 3D points; the sparse Poisson
+surface over those points is a coarse floor, not photogrammetry quality. The dense OpenMVS row
+is deliberately empty: that stage has never executed anywhere, because the Linux build needs
+GLIBC 2.38 and a Windows build cannot run on Linux. When it runs, its number goes in that row.
+
 ## Quickstart
 
 ### Windows 64-bit (the intended way)

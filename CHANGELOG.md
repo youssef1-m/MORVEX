@@ -2,6 +2,13 @@
 
 All notable changes to MORVEX. The version here always matches the VERSION file.
 
+## [1.6.1] - 2026-12-25
+
+### Added
+- Results table in the README: every measured test on one CPU core, with the two
+  automatic-crop rows on cluttered photos marked as not meaningful and the dense OpenMVS
+  row left empty because that stage has never run.
+
 ## [1.6.0] - 2026-12-25
 
 ### Changed
