@@ -73,12 +73,20 @@ jobs:
         shell: pwsh
         run: |
           $ok = $true
+          New-Item -ItemType Directory -Force -Path C:\m\probe | Out-Null
           foreach ($n in @('InterfaceCOLMAP','DensifyPointCloud','ReconstructMesh','TextureMesh')) {
             $exe = "C:\m\MORVEX\openmvs\$n.exe"
             if (-not (Test-Path $exe)) { Write-Host "MISSING $exe"; $ok = $false; continue }
-            $out = & $exe --help 2>&1 | Out-String
-            Write-Host "$n exit=$LASTEXITCODE len=$($out.Length)"
-            if ($out.Length -gt 0) { Write-Host ($out.Substring(0, [Math]::Min(300, $out.Length))) }
+            $p = Start-Process -FilePath $exe -ArgumentList '--help' -NoNewWindow -PassThru -Wait `
+                 -RedirectStandardOutput "C:\m\probe\$n.out" -RedirectStandardError "C:\m\probe\$n.err"
+            $o = (Get-Content "C:\m\probe\$n.out" -Raw); $e = (Get-Content "C:\m\probe\$n.err" -Raw)
+            Write-Host "$n exit=$($p.ExitCode) stdout=$($o.Length) stderr=$($e.Length)"
+            if ($o) { Write-Host ("  out: " + $o.Substring(0, [Math]::Min(400, $o.Length))) }
+            if ($e) { Write-Host ("  err: " + $e.Substring(0, [Math]::Min(400, $e.Length))) }
+          }
+          Write-Host "--- files next to the exes that are logs ---"
+          Get-ChildItem C:\m\MORVEX\openmvs\*.log -ErrorAction SilentlyContinue | ForEach-Object {
+            Write-Host "LOG $($_.Name) $($_.Length)"; Get-Content $_.FullName -Tail 20
           }
           if (-not $ok) { throw "OpenMVS executables missing" }
 

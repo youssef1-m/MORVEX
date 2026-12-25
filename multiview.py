@@ -94,14 +94,34 @@ def openmvs_bin(bindir):
     return bindir
 
 
+def _log_files(dirs, since, limit=3):
+    """Some Windows builds send their messages to a log file, not to stdout."""
+    import glob
+    out = []
+    for d in dirs:
+        for f in glob.glob(os.path.join(d or '.', '*.log')):
+            try:
+                if os.path.getmtime(f) >= since - 2:
+                    with open(f, 'r', errors='replace') as fh:
+                        out.append(f'{os.path.basename(f)}: ' + fh.read()[-600:])
+            except OSError:
+                pass
+    return out[:limit]
+
+
 def _run(cmd, log):
     import subprocess
     log('$ ' + ' '.join(os.path.basename(c) if i == 0 else c for i, c in enumerate(cmd)))
+    t0 = time.time()
     p = subprocess.run(cmd, capture_output=True, text=True, errors='replace')
     if p.returncode != 0:
         tail = ((p.stdout or '')[-500:] + ' | ' + (p.stderr or '')[-500:]).strip()
+        extra = _log_files([os.path.dirname(cmd[0]), os.getcwd()], t0)
+        msg = tail or '(no output)'
+        if extra:
+            msg += ' || log files: ' + ' ;; '.join(extra)
         raise RuntimeError(f'{os.path.basename(cmd[0])} failed with exit code '
-                           f'{p.returncode}: {tail or "(no output)"}')
+                           f'{p.returncode}: {msg}')
     return p
 
 
