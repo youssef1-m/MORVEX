@@ -209,7 +209,9 @@ jobs:
           $env:PYTHONPATH = "C:\m\MORVEX\app"
           @'
           import glob, bpy
-          paths = glob.glob(r"C:\m\out\chair\*.blend") + glob.glob(r"C:\m\out\export_check\*.blend")
+          paths = (glob.glob(r"C:\m\MORVEX\app\output\*\*.blend")
+                   + glob.glob(r"C:\m\out\chair\*.blend")
+                   + glob.glob(r"C:\m\out\export_check\*.blend"))
           print("BLEND_FILES", paths)
           for path in paths[:2]:
               bpy.ops.wm.open_mainfile(filepath=path)
