@@ -2,6 +2,13 @@
 
 All notable changes to MORVEX. The version here always matches the VERSION file.
 
+## [1.2.1] - 2026-12-25
+
+### Added
+- Professional README: branding header, real result renders, honest limits, quickstart,
+  architecture, troubleshooting, licence section.
+- MIT licence, pipeline diagram, result screenshots from actual runs.
+
 ## [1.2.0] - 2026-12-25
 
 ### Added

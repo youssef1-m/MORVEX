@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="150" viewBox="0 0 960 150" font-family="Segoe UI, Arial, sans-serif">
+  <defs>
+    <marker id="a" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L0,6 L9,3 z" fill="#8a8a8a"/>
+    </marker>
+  </defs>
+  <g fill="none" stroke="#8a8a8a" stroke-width="1.5">
+    <rect x="8" y="35" width="130" height="80" rx="8" fill="#f6f6f6"/>
+    <rect x="170" y="35" width="130" height="80" rx="8" fill="#f6f6f6"/>
+    <rect x="332" y="35" width="150" height="80" rx="8" fill="#f6f6f6"/>
+    <rect x="514" y="35" width="130" height="80" rx="8" fill="#f6f6f6"/>
+    <rect x="676" y="35" width="130" height="80" rx="8" fill="#f6f6f6"/>
+    <rect x="838" y="35" width="112" height="80" rx="8" fill="#f6f6f6"/>
+    <line x1="140" y1="75" x2="168" y2="75" marker-end="url(#a)"/>
+    <line x1="302" y1="75" x2="330" y2="75" marker-end="url(#a)"/>
+    <line x1="484" y1="75" x2="512" y2="75" marker-end="url(#a)"/>
+    <line x1="646" y1="75" x2="674" y2="75" marker-end="url(#a)"/>
+    <line x1="808" y1="75" x2="836" y2="75" marker-end="url(#a)"/>
+  </g>
+  <g fill="#1b1b1b" font-size="13" text-anchor="middle">
+    <text x="73" y="68">photo</text><text x="73" y="88" font-size="11" fill="#666">or drawn box</text>
+    <text x="235" y="68">cutout</text><text x="235" y="88" font-size="11" fill="#666">U2Net</text>
+    <text x="407" y="68">reconstruct</text><text x="407" y="88" font-size="11" fill="#666">TripoSR triplane</text>
+    <text x="579" y="68">mesh</text><text x="579" y="88" font-size="11" fill="#666">marching cubes</text>
+    <text x="741" y="68">colour + texture</text><text x="741" y="88" font-size="11" fill="#666">photo projection</text>
+    <text x="894" y="68">GLB / OBJ</text><text x="894" y="88" font-size="11" fill="#666">/ STL</text>
+  </g>
+  <text x="8" y="140" font-size="11" fill="#666">All on the CPU, offline. Every run is scored: silhouette IoU and colour RMSE against the input photo.</text>
+</svg>

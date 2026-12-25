@@ -1,143 +1,121 @@
-# MORVEX - photo to 3D, offline, on your own machine
+![MORVEX](assets/morvex-header-dark-1200x200.png)
 
-One photo in, a 3D mesh out: `.glb` (colour), `.obj`, and a print-ready `.stl`.
-Everything runs locally on the CPU. No account, no API, no internet after setup.
+# MORVEX
 
----
+**Turn one photo into a 3D model on your own computer, offline, no account, no upload.**
 
-## What it actually does
+MORVEX takes a single picture of an object, cuts it out, reconstructs it in 3D, colours it from the photo, and writes a `.glb`, `.obj` and print-ready `.stl`. Everything runs on the CPU. Nothing leaves the machine.
 
-Pipeline (`pipeline.py`):
+![Chair result](assets/screenshot-chair.png)
 
-1. **Cutout** - full U2Net (`u2net.onnx`) removes the background. Silueta (the small model) is kept as a fallback for weak machines.
-2. **Crop to subject** - the alpha mask is cropped to its bounding box, squared with a margin, and padded to 512 px. This is what makes a cluttered desk photo usable at all.
-3. **Reconstruction** - TripoSR (MIT, Stability AI + Tripo AI) turns the single image into a triplane field.
-4. **Meshing** - marching cubes over the density field, evaluated in slabs so a 2 GB machine can still run it.
-5. **Colour** - two passes: the model's own vertex colour, then a photo-projected pass that colours the camera-facing part straight from the input pixels.
-6. **Texture** - xatlas UV unwrap and a real texture map baked into the GLB, so colour is a texture and not only per-vertex data.
-7. **Scoring** - every run renders the result from the input viewpoint and reports **silhouette IoU** and **colour RMSE** against the prepared photo, so "better" is measured, not claimed.
+*Four views of an actual MORVEX result, rendered from the exported file. This is the chair example below: shape IoU 0.964, colour error 0.128.*
 
-## Honest limits (read this first)
+## What it does
 
-A single image on a CPU cannot reproduce an object exactly. That is a ceiling of the method, not a bug that a settings tweak removes.
+- **Cutout and subject box.** Full U2Net removes the background. You can also drag a box around the object yourself, which is the reliable way to tell it *which* object you mean.
+- **Reconstruction.** TripoSR (MIT) turns the single view into a triplane field, meshed with marching cubes evaluated in slabs so it fits in 2 GB of RAM.
+- **Colour that survives.** The model's own vertex colour is refined by projecting the photo onto the camera-facing surface, then baked into a real UV texture map inside the GLB. Not vertex colour only.
+- **Print output.** A watertight-ish mesh exported as STL at a chosen longest dimension (100 mm by default).
+- **Scores, not claims.** Every run renders the result from the input viewpoint and reports silhouette IoU and colour RMSE against the prepared photo.
 
-- Works: simple, matte, well-lit objects that fill the frame - mug, vase, chair, shoe, simple toy, a figurine with a simple silhouette.
-- Does not work: detailed figurines (faces, hair, joints, straps), glossy or transparent plastic, busy backgrounds (crop first, but it is still a guess), thin parts.
-- It cannot recover what the photo does not show: back side, hollow interiors, text or engraving.
-- Meshes are usually watertight but not always print-clean; expect to repair in a slicer.
-- Higher mesh resolution gives a smoother surface and more triangles. It does **not** invent detail that the network never saw.
+![Teapot result](assets/screenshot-teapot.png)
+
+*Teapot: shape IoU 0.972, colour error 0.077.*
+
+## What it cannot do (read before you judge it)
+
+One photo on a CPU cannot reproduce an object exactly. That is the method's ceiling, not a setting.
+
+- **More resolution is not more detail.** The same chair at 160 resolution scored 0.852 and at 256 scored 0.845 with 2.6x the triangles. Higher settings give a smoother surface, not new information.
+- Faces, hair, joints, straps, text and engraving are not recovered. A figurine comes out as its silhouette with rough colour.
+- Glossy, transparent or very thin parts fail.
+- The unseen side is invented. The back of a model is a guess.
+- Automatic cropping picks the biggest object. On a cluttered desk that is often the monitor, not the thing you wanted. Draw a box.
+- Meshes usually close, but expect to repair in a slicer before printing.
+
+![Astronaut with a drawn box](assets/screenshot-astronaut.png)
+
+*Astronaut figurine on a cluttered desk, with a box drawn around him: shape IoU 0.852, colour error 0.0425. Without the box the same pipeline modelled the keyboard behind him.*
+
+## Quickstart
+
+### Windows 64-bit (the intended way)
+
+1. Unzip the MORVEX folder. Do not install anything; there is no installer and no admin rights needed.
+2. Open `MORVEX.exe` (or `run.bat` if you have the folder build).
+3. Choose a photo, drag a box around the object, press **Convert**.
+4. Results land in `output\<photo name>\`: `.glb`, `.obj`, `.stl`, plus a preview.
+
+The portable folder ships with its own Python and the model weights inside it, so it works with no internet at all.
+
+### Windows 32-bit
+
+Not supported, and not because of packaging: PyTorch has no 32-bit Windows builds, onnxruntime has none either, and a 32-bit process cannot address enough memory for the model. A 32-bit folder would fail on first launch, so it is not shipped.
+
+### Mac
+
+The code is portable; a Mac build is a packaging step (same packer, Apple wheels), not a rewrite. No Mac build is published yet.
+
+### From source (any OS)
+
+```
+python -m venv venv && venv/bin/pip install -r requirements.txt
+python download_weights.py weights
+python -c "import torch; c=torch.load('weights/model.ckpt',map_location='cpu',mmap=True); torch.save({k:(v.to(torch.bfloat16) if torch.is_floating_point(v) else v) for k,v in c.items()},'weights/model_bf16.ckpt')"
+python gui.py
+```
+
+CLI:
+
+```
+python worker.py photo.jpg out_dir --mc 256 --texture 1024 --weights weights/model_bf16.ckpt --crop-box 0.37,0.31,0.61,0.75
+```
+
+`--crop-box` is `x0,y0,x1,y1` as fractions of the image. Omit it to let the automatic cutout decide.
+
+## The .exe question, honestly
+
+- **Now:** a portable folder you unzip and run. No installer, no admin, no Python on the machine, weights included.
+- **A single .exe:** `build_exe.bat` builds one with PyInstaller on any Windows machine, no admin needed if it writes into your user folder. It cannot be produced on a Linux build machine, which is why it is a script and not a shipped file yet.
 
 ## Requirements
 
-- Python 3.10+, CPU only. No GPU needed. No admin rights needed for the portable bundle.
-- About 2.5 GB disk for weights, 2 GB RAM minimum (tested on 1 CPU core / 2 GB).
-- Measured on 1 core / 2 GB: image prep 1.4 s, reconstruction 19.7 s (bf16), 256-resolution mesh extraction 30 s. Slower machines take proportionally longer.
+- 64-bit Windows (or Linux/macOS from source), 2 GB RAM minimum, 4 GB comfortable.
+- About 2.5 GB of disk with the weights.
+- No GPU. Measured on 1 CPU core: reconstruction about 20 s, a 256-resolution mesh about 25 s, whole job about 45 s.
 
-## Measured on this machine (1 CPU core, 2 GB RAM)
+## Architecture
 
-Chair photo, full pipeline including texture:
-
-| setting | faces | silhouette IoU | colour RMSE | time |
-| --- | --- | --- | --- | --- |
-| 160 res | 39,544 | 0.852 | 0.0875 | 16 s |
-| 256 res | 102,752 | 0.845 | 0.0841 | 41 s |
-
-Higher resolution here did **not** raise the silhouette score; it added triangles and a smoother surface. That is the honest answer to "does more resolution mean more detail": mostly no.
-
-Before the axis fix in `torchmcubes_shim.py` the same chair scored IoU 0.471 / RMSE 0.189, because every mesh came out transposed. If you port this code, keep that shim's axis order.
-
-## Model weights are NOT in this repo
-
-They are 2 GB of binaries, so they live outside git:
+![Pipeline](assets/pipeline.svg)
 
 ```
-python download_weights.py weights
+cutout.py    background removal (U2Net ONNX) + embedded-alpha and drawn-box handling
+pipeline.py  orchestration: prepare -> reconstruct -> mesh -> colour -> texture -> export
+render.py    small numpy rasterizer used for previews and for scoring
+texture.py   cylindrical UV unwrap with seam splitting + texture bake
+metrics.py   silhouette IoU and colour RMSE, aligned so framing cannot skew them
+worker.py    one photo in, files out, one JSON result line
+stage.py     the same pipeline split into stages for low-memory machines
+gui.py       Tk window: pick photo, draw box, convert, open output folder
 ```
 
-That fetches `model.ckpt` (1.7 GB), `config.yaml`, `u2net.onnx`, `silueta.onnx`, and the DINO config. Then convert once to bf16 (half the RAM, much faster on CPU):
+Design notes worth knowing if you touch the code:
 
-```
-python -c "import torch; c=torch.load('weights/model.ckpt',map_location='cpu',mmap=True); torch.save({k:(v.to(torch.bfloat16) if torch.is_floating_point(v) else v) for k,v in c.items()},'weights/model_bf16.ckpt')"
-```
+- The checkpoint is memory-mapped and assigned into a meta-device skeleton, so a 1.7 GB file never exists twice in RAM. bf16 weights cut it to 838 MB; CPU bf16 is roughly 30x faster than fp16 here.
+- The decoder runs in fp32 because `grid_sample` has no bf16 CPU kernel.
+- `torchmcubes_shim.py` replaces torchmcubes (no PyPI wheel) with scikit-image. Its axis order matters: get it wrong and every mesh comes out transposed.
+- xatlas is optional and off by default; it segfaults on some CPU builds.
 
-## Run
+## Troubleshooting
 
-```
-python worker.py photo.jpg out_dir --mc 256 --texture 1024 --weights weights/model_bf16.ckpt
-```
+- **"weights missing"** - the app refuses to download silently. Put `model_bf16.ckpt`, `u2net.onnx`, `config.yaml` and `dino/config.json` in the `weights` folder next to the app.
+- **The model looks like the wrong object** - draw the box. Automatic cropping picks the largest thing in frame.
+- **It came out blobby** - the photo is too detailed, too glossy, or the object is too small in frame. Move closer, fill the frame, use matte subjects.
+- **Out of memory** - use `--mc 160` and close other programs. The stage runner (`stage.py recon` then `stage.py mesh`) keeps peak memory lower.
+- **Crash inside the texture step** - pass `--texture 0` for vertex colour only.
 
-Stage-wise, for slow machines (each step in its own process, state on disk):
+## Licence
 
-```
-python stage.py recon photo.jpg mytag --weights weights/model_bf16.ckpt
-python stage.py mesh  mytag --mc 256 --texture 1024 --weights weights/model_bf16.ckpt
-```
+MIT. See [LICENSE](LICENSE). Bundled third-party components keep their own licences: TripoSR (MIT), U2Net/Silueta (MIT), PyTorch (BSD-3-Clause), onnxruntime, trimesh, numpy, Pillow.
 
-GUI: `python gui.py` (Tk window: choose photo, Convert, output folder opens).
-
-Environment variables: `TRIPOSR_REPO` (path to a TripoSR checkout), `TRIPOSR_DIR` / `MORVEX_MODELS` (weights folder), `MORVEX_SHIM` (folder holding `torchmcubes.py`; copy `torchmcubes_shim.py` there when the real torchmcubes is not installed, which is the normal case because it has no PyPI wheel).
-
-xatlas is imported only when you ask for it (`texture.unwrap(..., method='xatlas')`); it segfaults on some CPU builds, so the default is the numpy cylindrical unwrap.
-
-## Memory notes
-
-`load_model()` memory-maps the checkpoint, builds the module skeleton on the `meta` device and assigns the weights in, so a 1.7 GB file is never duplicated in RAM. Inference runs in bf16 (CPU bf16 is far faster than fp16 here); the decoder is cast back to fp32 because `grid_sample` has no bf16 CPU kernel.
-
-## Credits
-
-TripoSR (Stability AI / Tripo AI, MIT), U2Net and Silueta (rembg, MIT), xatlas, trimesh. This repo is the app around them plus the measurement harness.
-
----
-
-# مورفيكس - صورة واحدة تبقى موديل 3D، على جهازك وبدون نت
-
-بتاخد صورة واحدة وتطلعلك موديل 3D: ملف `.glb` بالألوان، و`.obj`، و`.stl` جاهز للطباعة. كل حاجة بتشتغل على المعالج عندك، بدون حساب وبدون إنترنت بعد التحميل الأول.
-
-## بيعمل إيه
-
-1. **فصل الخلفية** بموديل U2Net الكامل (وفيه نسخة صغيرة أسرع للأجهزة الضعيفة).
-2. **قص الموضوع**: بيتقص على حدود الجسم نفسه وبعدين يتكبّر لمربع 512 بكسل. ده اللي بيخلي صورة فيها زحمة تشتغل.
-3. **إعادة البناء** بموديل TripoSR (مفتوح المصدر، رخصة MIT).
-4. **بناء الشبكة** (marching cubes) على دفعات عشان يشتغل على جهاز ذاكرته 2 جيجا.
-5. **اللون**: لون الموديل نفسه، وبعده لون مسحوب من الصورة الأصلية على الجزء اللي بيقابل الكاميرا.
-6. **خريطة لون حقيقية (Texture)** بملف GLB، مش لون على الرؤوس بس.
-7. **قياس**: كل تشغيل بيقارن الناتج بالصورة ويطلع رقمين: تطابق الصورة الظلية (IoU) وخطأ اللون (RMSE). يعني التحسّن بيتقاس بالأرقام مش بالكلام.
-
-## الحقيقة اللي لازم تعرفها الأول
-
-صورة واحدة على المعالج مستحيل تطلع نسخة مطابقة 100%. ده سقف الطريقة نفسها، مش عيب في الإعدادات.
-
-- بيشتغل كويس مع: حاجات بسيطة، مطفية، إضاءتها كويسة، ومليانة الصورة - كوباية، فازة، شير، جزمة، لعبة شكلها بسيط.
-- مش بيشتغل مع: مجسمات فيها تفاصيل كتير (وش، شعر، مفاصل)، بلاستيك لامع أو شفاف، خلفيات مليانة حاجات، الأجزاء الرفيعة.
-- مش بيخترع اللي الصورة مش واريه: الضهر، التجاويف، الكتابة أو النقش.
-- الشبكة غالبًا مقفولة (watertight) بس مش دايمًا جاهزة للطباعة من غير إصلاح في برنامج التقطيع.
-- زيادة دقة الشبكة بتدي سطح أنعم ومثلثات أكتر، لكن مش بتضيف تفاصيل الموديل مشافهاش.
-
-## الأوزان مش موجودة في الريبو
-
-حجمها 2 جيجا، فبتنزلها لوحدها:
-
-```
-python download_weights.py weights
-```
-
-وبعدها حوّلها مرة واحدة لـ bf16 (نص الذاكرة وأسرع بكتير على المعالج) بالأمر الموجود فوق.
-
-## التشغيل
-
-```
-python worker.py photo.jpg out_dir --mc 256 --texture 1024 --weights weights/model_bf16.ckpt
-```
-
-أو خطوة خطوة على الأجهزة البطيئة:
-
-```
-python stage.py recon photo.jpg mytag --weights weights/model_bf16.ckpt
-python stage.py mesh  mytag --mc 256 --texture 1024 --weights weights/model_bf16.ckpt
-```
-
-الواجهة: `python gui.py` - تختار الصورة، تدوس Convert، يفتحلك مجلد الناتج.
-
-## أرقام مقاسة
-
-على معالج واحد وذاكرته 2 جيجا: تجهيز الصورة 1.4 ثانية، إعادة البناء 19.7 ثانية، بناء الشبكة بدقة 256 حوالي 30 ثانية.
+The model weights are not in this repository (2 GB of binaries); they are included in the portable release folder.
