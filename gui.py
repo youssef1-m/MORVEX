@@ -8,6 +8,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox
 
 from version import VERSION
+import preflight
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -166,6 +167,16 @@ class App:
 
 
 if __name__ == '__main__':
+    ok, problems = preflight.check()
+    if not ok:
+        preflight.report(problems)
+        try:
+            r = tk.Tk(); r.withdraw()
+            messagebox.showerror('MORVEX cannot start', '\n\n'.join(problems))
+            r.destroy()
+        except Exception:
+            pass
+        raise SystemExit(1)
     root = tk.Tk()
     App(root)
     root.mainloop()

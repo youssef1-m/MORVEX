@@ -2,6 +2,27 @@
 
 All notable changes to MORVEX. The version here always matches the VERSION file.
 
+## [1.7.1] - 2026-12-25
+
+### Added
+- `preflight.py`: the app checks that its own runtime loads before starting (numpy, pillow,
+  trimesh, torch, onnxruntime) and, when a DLL is missing, says plainly that the Microsoft
+  Visual C++ runtime is the likely cause and gives the one link that fixes it, instead of a
+  raw ImportError.
+- `worker.py --openmvs-dir` and `--dense auto|openmvs|sparse`; the multi-photo result now
+  reports which engine produced the mesh.
+
+## [1.7.0] - 2026-12-25
+
+### Added
+- GitHub Actions workflow `windows-verify` (manual or on a version tag) that runs on a real
+  Windows runner: downloads the release asset, imports every bundled dependency and prints
+  versions, runs the single-photo pipeline end to end, runs the multi-photo pipeline on the
+  41-photo Monstree set including the OpenMVS dense stage, checks the GUI import, and uploads
+  logs plus the produced meshes as artifacts. Fails loudly on any import or run error.
+- `worker.py --openmvs-dir` and `--dense auto|openmvs|sparse`; the multi-photo result line
+  now reports which engine produced the mesh.
+
 ## [1.6.1] - 2026-12-25
 
 ### Added

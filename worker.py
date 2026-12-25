@@ -31,6 +31,10 @@ def main():
                     help='x0,y0,x1,y1 as 0-1 fractions: the object the user picked')
     ap.add_argument('--max-image-size', type=int, default=1600,
                     help='multiview only: downsample photos before SfM')
+    ap.add_argument('--openmvs-dir', default=None,
+                    help='folder with the OpenMVS executables (default: ../openmvs next to app/)')
+    ap.add_argument('--dense', default='auto', choices=['auto', 'openmvs', 'sparse'],
+                    help='multi-photo only: dense engine choice, reported in the result')
     ap.add_argument('--poisson-depth', type=int, default=9,
                     help='multiview only: surface detail (8 fast, 10 fine)')
     args = ap.parse_args()
@@ -52,11 +56,16 @@ def main():
         if len(photos) < 8:
             print('WARNING: ' + str(len(photos)) + ' photos is usually too few to fuse. '
                   'Photogrammetry wants 20-30 overlapping photos around the object.', file=sys.stderr)
+        ov = args.openmvs_dir or os.environ.get('MORVEX_OPENMVS') or os.path.join(
+            os.path.dirname(here), 'openmvs')
         res = multiview.reconstruct(photos, args.outdir,
                                     max_image_size=args.max_image_size,
-                                    poisson_depth=args.poisson_depth)
+                                    poisson_depth=args.poisson_depth,
+                                    openmvs_dir=ov, dense=args.dense)
         print('RESULT ' + json.dumps({'mode': 'multiview', 'views': res['views'],
-                                      'stl': res['stl'], 'ply': res['ply'],
+                                      'engine': res.get('engine'),
+                                      'stl': res.get('stl'), 'obj': res.get('obj'),
+                                      'ply': res.get('ply'),
                                       'timings': {'total_s': round(time.time() - t0, 1)}}))
         return
 
