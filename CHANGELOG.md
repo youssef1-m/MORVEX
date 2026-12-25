@@ -2,6 +2,14 @@
 
 All notable changes to MORVEX. The version here always matches the VERSION file.
 
+## [1.6.0] - 2026-12-25
+
+### Changed
+- The portable folder now bundles pycolmap and open3d (plus their dependencies) inside the
+  bundled Python, so multi-photo mode needs nothing installed and no internet. Release
+  folder 2,225,801,157 bytes (2.23 GB), zip 1,269,418,863 bytes (1.27 GB).
+- End-user README in the folder no longer tells anyone to run pip.
+
 ## [1.5.0] - 2026-12-25
 
 ### Added
