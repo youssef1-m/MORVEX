@@ -35,6 +35,8 @@ def main():
                     help='folder with the OpenMVS executables (default: ../openmvs next to app/)')
     ap.add_argument('--dense', default='auto', choices=['auto', 'openmvs', 'sparse'],
                     help='multi-photo only: dense engine choice, reported in the result')
+    ap.add_argument('--formats', default='stl,glb,blend',
+                    help='files to write: stl,glb,obj,ply,fbx,3mf,blend (comma separated)')
     ap.add_argument('--quality', default='fast', choices=['fast', 'high'],
                     help='fast = about 1-2 minutes; high = more detail, about 4-6 minutes')
     ap.add_argument('--poisson-depth', type=int, default=9,
@@ -82,7 +84,7 @@ def main():
     res = pipeline.run(
         image_path=args.image, outdir=args.outdir, mc=args.mc,
         texture_res=args.texture, crop=not args.no_crop, do_texture=not args.no_texture,
-        smooth=quality['smooth'],
+        smooth=quality['smooth'], formats=args.formats,
         seg_model=args.seg, weights=args.weights, low_ram=args.low_ram,
         size_mm=args.size_mm, timings=timings,
         crop_box=[float(v) for v in args.crop_box.split(',')] if args.crop_box else None)

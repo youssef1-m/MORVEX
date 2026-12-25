@@ -209,7 +209,8 @@ def apply_crop_box(rgb, alpha, box):
 
 def run(image_path, outdir, mc=256, texture_res=1024, crop=True, do_texture=True,
         seg_model='u2net', weights=None, low_ram=False, size_mm=100.0, timings=None,
-        project=True, name=None, smooth=2, dtype='bf16', crop_box=None, clean=True):
+        project=True, name=None, smooth=2, dtype='bf16', crop_box=None, clean=True,
+        formats=None):
     import trimesh
     from PIL import Image
     import cutout, texture, render, metrics
@@ -278,7 +279,9 @@ def run(image_path, outdir, mc=256, texture_res=1024, crop=True, do_texture=True
         timings['project_coverage'] = round(float(ok.mean()), 3)
 
     out = {}
-    glb_path = os.path.join(outdir, name + '.glb')
+    import exporters
+    tex_path = None
+    textured = None
     if do_texture:
         t = time.time()
         uvs, tfaces, vmap = texture.unwrap(mesh.vertices, mesh.faces)
@@ -286,28 +289,27 @@ def run(image_path, outdir, mc=256, texture_res=1024, crop=True, do_texture=True
         timings['texture_s'] = round(time.time() - t, 1)
         from PIL import Image as _I
         tex_img = _I.fromarray(tex)
-        tm = trimesh.Trimesh(vertices=np.asarray(mesh.vertices)[vmap], faces=tfaces, process=False)
-        tm.visual = trimesh.visual.TextureVisuals(uv=uvs, image=tex_img)
-        tm.export(glb_path)
+        tex_path = os.path.join(outdir, name + '_texture.png')
+        tex_img.save(tex_path)
+        textured = trimesh.Trimesh(vertices=np.asarray(mesh.vertices)[vmap], faces=tfaces,
+                                   process=False)
+        textured.visual = trimesh.visual.TextureVisuals(uv=uvs, image=tex_img)
         out['texture_px'] = texture_res
     else:
         mesh.visual = trimesh.visual.ColorVisuals(vertex_colors=use_cols)
-        mesh.export(glb_path)
-
-    obj_path = os.path.join(outdir, name + '.obj')
-    mesh.visual = trimesh.visual.ColorVisuals(vertex_colors=use_cols)
-    mesh.export(obj_path)
-
-    stl_mesh = mesh.copy()
-    ext = float(max(stl_mesh.extents))
-    scale = size_mm / ext if ext > 0 else 1.0
-    stl_mesh.apply_scale(scale)
-    stl_path = os.path.join(outdir, name + f'_print_{int(size_mm)}mm.stl')
-    stl_mesh.export(stl_path)
+    files = exporters.export_all(mesh, outdir, name, formats=formats,
+                                 texture_png=tex_path, textured_mesh=textured,
+                                 size_mm=size_mm, log=print)
+    out['files'] = files['written']
+    out['formats_skipped'] = files['skipped']
+    out['formats_colour'] = files['colour']
+    out['formats_geometry_only'] = files['geometry_only']
+    stl_path = files['written'].get('stl')
+    glb_path = files['written'].get('glb')
+    obj_path = files['written'].get('obj')
 
     stats = metrics.mesh_stats(mesh)
     out.update({
-        'files': {'glb': glb_path, 'obj': obj_path, 'stl': stl_path},
         'faces': stats['faces'], 'vertices': stats['vertices'],
         'watertight': stats['watertight'], 'bbox_mm': [round(x * scale, 1) for x in mesh.extents],
         'mc': mc, 'seg': seg_model, 'crop': bool(crop),
