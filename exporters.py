@@ -134,7 +134,11 @@ def export_all(mesh, outdir, name, formats=None, texture_png=None, textured_mesh
             skipped[fmt] = str(e)[:200]
             log('export %s skipped: %s' % (fmt, str(e)[:200]))
             continue
-        if os.path.exists(path) and os.path.getsize(path) > 0:
+        try:
+            size = os.path.getsize(path)
+        except OSError:
+            size = 0
+        if size > 0:
             written[fmt] = path
         else:
             skipped[fmt] = 'no file written'
