@@ -2,6 +2,12 @@
 
 All notable changes to MORVEX. The version here always matches the VERSION file.
 
+## [1.3.1] - 2026-12-25
+
+### Changed
+- Quickstart now points at the GitHub release asset instead of describing a folder the
+  reader does not have yet.
+
 ## [1.3.0] - 2026-12-25
 
 ### Added

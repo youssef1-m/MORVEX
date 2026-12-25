@@ -41,12 +41,14 @@ One photo on a CPU cannot reproduce an object exactly. That is the method's ceil
 
 ### Windows 64-bit (the intended way)
 
-1. Unzip the MORVEX folder. Do not install anything; there is no installer and no admin rights needed.
-2. Open `MORVEX.exe` (or `run.bat` if you have the folder build).
+Download the zip from the latest release: **[Releases](https://github.com/youssef1-m/MORVEX/releases/latest)** - file `MORVEX_portable_win64.zip`, 1.08 GB.
+
+1. Unzip the whole `MORVEX` folder (about 1.69 GB unzipped). Do not install anything; there is no installer and no admin rights needed.
+2. Double-click `MORVEX.bat`.
 3. Choose a photo, drag a box around the object, press **Convert**.
 4. Results land in `output\<photo name>\`: `.glb`, `.obj`, `.stl`, plus a preview.
 
-The portable folder ships with its own Python and the model weights inside it, so it works with no internet at all.
+The folder ships with its own Python and the model weights inside it (968 MB in `weights/`), so it works with no internet at all. Windows will warn about an unknown publisher because the app is not code-signed: "More info" then "Run anyway".
 
 ### Windows 32-bit
 
