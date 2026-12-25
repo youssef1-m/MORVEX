@@ -164,6 +164,9 @@ jobs:
           $env:PYTHONPATH = "C:\m\MORVEX\app"
           $env:MORVEX_MODELS = "C:\m\MORVEX\weights"
           New-Item -ItemType Directory -Force -Path C:\m\out | Out-Null
+          if (-not (Test-Path C:\m\chair.png)) {
+            Invoke-WebRequest -Uri "https://raw.githubusercontent.com/VAST-AI-Research/TripoSR/main/examples/chair.png" -OutFile C:\m\chair.png
+          }
           @'
           import os, sys, time, json
           sys.path.insert(0, r"C:\m\MORVEX\app")
