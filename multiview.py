@@ -109,11 +109,11 @@ def _log_files(dirs, since, limit=3):
     return out[:limit]
 
 
-def _run(cmd, log):
+def _run(cmd, log, cwd=None):
     import subprocess
     log('$ ' + ' '.join(os.path.basename(c) if i == 0 else c for i, c in enumerate(cmd)))
     t0 = time.time()
-    p = subprocess.run(cmd, capture_output=True, text=True, errors='replace')
+    p = subprocess.run(cmd, capture_output=True, text=True, errors='replace', cwd=cwd)
     if p.returncode != 0:
         tail = ((p.stdout or '')[-500:] + ' | ' + (p.stderr or '')[-500:]).strip()
         extra = _log_files([os.path.dirname(cmd[0]), os.getcwd()], t0)
@@ -136,7 +136,6 @@ def run_openmvs(ws, bindir, workdir, log=print, threads=None, sparse_model=None)
     if sparse_model is None:
         sparse_model = os.path.join(ws, 'sparse', '0')
     os.makedirs(workdir, exist_ok=True)
-    scene = os.path.join(workdir, 'scene.mvs')
     # OpenMVS only accepts PINHOLE cameras, and COLMAP solved these photos with OPENCV
     # lenses. Undistort the images and the model into a fresh workspace, which is the
     # honest fix: the pixels really are rectified, so PINHOLE is true for them.
@@ -156,18 +155,25 @@ def run_openmvs(ws, bindir, workdir, log=print, threads=None, sparse_model=None)
             if os.path.exists(src):
                 shutil.copyfile(src, os.path.join(stage_sparse, f))
         stage_images = os.path.join(ws, 'images')
+    # OpenMVS resolves image names against the folder holding the .mvs, so keep the scene
+    # next to the images and copy them flat as well: both layouts then resolve.
+    for f in sorted(os.listdir(stage_images)):
+        dst = os.path.join(stage, f)
+        if not os.path.exists(dst):
+            shutil.copyfile(os.path.join(stage_images, f), dst)
+    scene = os.path.join(stage, 'scene.mvs')
     log(f'openmvs: input model {sparse_model} staged at {stage}, {threads} threads')
     _run([exe('InterfaceCOLMAP'), '-i', stage, '-o', scene,
-          '--image-folder', stage_images], log)
-    _run([exe('DensifyPointCloud'), '-t', str(threads), scene], log)
-    dense = os.path.join(workdir, 'scene_dense.mvs')
-    _run([exe('ReconstructMesh'), dense], log)
-    mesh_scene = os.path.join(workdir, 'scene_dense_mesh.mvs')
-    _run([exe('TextureMesh'), '-o', os.path.join(workdir, 'textured'), mesh_scene], log)
-    obj = os.path.join(workdir, 'textured.obj')
+          '--image-folder', stage_images], log, cwd=stage)
+    _run([exe('DensifyPointCloud'), '-t', str(threads), scene], log, cwd=stage)
+    dense = os.path.join(stage, 'scene_dense.mvs')
+    _run([exe('ReconstructMesh'), dense], log, cwd=stage)
+    mesh_scene = os.path.join(stage, 'scene_dense_mesh.mvs')
+    _run([exe('TextureMesh'), '-o', os.path.join(stage, 'textured'), mesh_scene], log, cwd=stage)
+    obj = os.path.join(stage, 'textured.obj')
     if not os.path.exists(obj):
-        cands = [f for f in os.listdir(workdir) if f.endswith('.obj')]
-        obj = os.path.join(workdir, cands[0]) if cands else None
+        cands = [f for f in os.listdir(stage) if f.endswith('.obj')]
+        obj = os.path.join(stage, cands[0]) if cands else None
     return {'obj': obj, 'mesh_scene': mesh_scene}
 
 
