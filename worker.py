@@ -49,6 +49,7 @@ def main():
     from PIL import Image
     import pipeline
 
+    t0 = time.time()
     if args.multiview or ',' in args.image:
         # several photos of one object: measured photogrammetry, not a guess
         import multiview
@@ -69,7 +70,6 @@ def main():
                                       'timings': {'total_s': round(time.time() - t0, 1)}}))
         return
 
-    t0 = time.time()
     timings = {}
     res = pipeline.run(
         image_path=args.image, outdir=args.outdir, mc=args.mc,
