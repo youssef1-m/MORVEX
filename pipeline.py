@@ -311,7 +311,9 @@ def run(image_path, outdir, mc=256, texture_res=1024, crop=True, do_texture=True
     stats = metrics.mesh_stats(mesh)
     out.update({
         'faces': stats['faces'], 'vertices': stats['vertices'],
-        'watertight': stats['watertight'], 'bbox_mm': [round(x * scale, 1) for x in mesh.extents],
+        'watertight': stats['watertight'],
+        'bbox_mm': [round(float(x) * (size_mm / max(float(max(mesh.extents)), 1e-9)), 1)
+                    for x in mesh.extents],
         'mc': mc, 'seg': seg_model, 'crop': bool(crop),
         'peak_rss_mb': peak_rss_mb(),
         'cleanup': clean_stats,
