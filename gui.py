@@ -5,10 +5,11 @@ school laptop with no admin rights and no internet.
 """
 import os, queue, subprocess, sys, threading
 import tkinter as tk
-from tkinter import filedialog, messagebox
+from tkinter import filedialog, messagebox, simpledialog
 
 from version import VERSION
 import preflight
+import tripo
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -27,14 +28,72 @@ class App:
                  font=('Segoe UI', 10)).pack(pady=(0, 10))
         self.lbl = tk.Label(root, text='no photo chosen', fg='#555')
         self.lbl.pack()
-        tk.Button(root, text='Choose photo...', command=self.choose, width=22).pack(pady=8)
+        bar = tk.Frame(root); bar.pack(pady=(0, 4))
+        tk.Label(bar, text='Engine:', font=('Segoe UI', 9)).pack(side='left')
+        self.provider = tk.StringVar(value='local')
+        tk.OptionMenu(bar, self.provider, 'local', 'tripo').pack(side='left', padx=6)
+        tk.Button(bar, text='Tripo settings...', command=self.tripo_settings,
+                  font=('Segoe UI', 9)).pack(side='left', padx=6)
+        self.engine_note = tk.Label(root, text='Local: offline, free, one photo.',
+                                    fg='#777', font=('Segoe UI', 9))
+        self.engine_note.pack()
+        row = tk.Frame(root); row.pack(pady=8)
+        tk.Button(row, text='Choose photo...', command=self.choose, width=22).pack(side='left', padx=4)
+        tk.Button(row, text='Choose 4 views...', command=self.choose_four, width=20).pack(side='left', padx=4)
         self.btn = tk.Button(root, text='Convert', command=self.convert, width=22,
                              bg='#b3122b', fg='white', state='disabled')
         self.btn.pack(pady=4)
+        self.btn4 = tk.Button(root, text='Convert 4 views (front, left, back, right)...',
+                              command=self.convert_four, width=44, state='disabled')
+        self.btn4.pack(pady=2)
         self.log = tk.Text(root, height=10, width=64)
         self.log.pack(pady=8)
         self.outdir = None
+        self.four = []
+        self.provider.trace_add('write', lambda *a: self.describe_engine())
         root.after(200, self.drain)
+
+    def describe_engine(self):
+        if self.provider.get() == 'tripo':
+            note = ('Tripo: online, paid per model, uses your own key (%s). '
+                    'Local stays the default.' % tripo.key_hint())
+        else:
+            note = 'Local: offline, free, one photo. Nothing leaves this computer.'
+        self.engine_note.config(text=note)
+
+    def tripo_settings(self):
+        """Paste the key once. It is stored locally and shown back only as its last four."""
+        win = tk.Toplevel(self.root)
+        win.title('Tripo API key')
+        win.transient(self.root)
+        tk.Label(win, text='Paste your Tripo API key. It is saved on this computer only\n'
+                           'and is sent to nothing except Tripo\'s API.',
+                 justify='left', font=('Segoe UI', 9)).pack(padx=12, pady=(12, 6))
+        entry = tk.Entry(win, width=46, show='*')
+        entry.pack(padx=12)
+        current = tripo.get_key()
+        if current:
+            entry.insert(0, current)
+        tk.Label(win, text='Currently: ' + tripo.key_hint(), fg='#777',
+                 font=('Segoe UI', 8)).pack(pady=4)
+
+        def save():
+            tripo.set_key(entry.get())
+            entry.delete(0, 'end')
+            win.destroy()
+            self.describe_engine()
+            self.say('Tripo key saved locally (%s).' % tripo.key_hint())
+
+        def clear():
+            tripo.set_key('')
+            win.destroy()
+            self.describe_engine()
+            self.say('Tripo key removed from this computer.')
+
+        row = tk.Frame(win); row.pack(pady=10)
+        tk.Button(row, text='Save', command=save, bg='#b3122b', fg='white', width=12).pack(side='left', padx=6)
+        tk.Button(row, text='Remove key', command=clear, width=12).pack(side='left', padx=6)
+        win.grab_set()
 
     def set_icon(self, root):
         """Window icon from the branding assets; never generated, always the shipped file."""
@@ -61,6 +120,17 @@ class App:
             self.path = p
             self.lbl.config(text=os.path.basename(p))
             self.btn.config(state='normal')
+
+    def choose_four(self):
+        ps = filedialog.askopenfilenames(
+            title='Pick 4 photos in order: front, left, back, right',
+            filetypes=[('Images', '*.jpg *.jpeg *.png *.webp *.bmp')])
+        if len(ps) != 4:
+            messagebox.showinfo('MORVEX', 'Pick exactly four photos: front, left, back, right.')
+            return
+        self.four = list(ps)
+        self.lbl.config(text='4 views: ' + ', '.join(os.path.basename(p) for p in self.four))
+        self.btn4.config(state='normal')
 
     def say(self, msg):
         self.log.insert('end', msg + '\n')
@@ -128,14 +198,31 @@ class App:
     def convert(self):
         if not self.path:
             return
-        box = self.pick_box(self.path)
+        tripo_mode = self.provider.get() == 'tripo'
+        box = None if tripo_mode else self.pick_box(self.path)
         self.btn.config(state='disabled')
         name = os.path.splitext(os.path.basename(self.path))[0]
         self.outdir = os.path.join(HERE, 'output', name)
         cmd = [sys.executable, os.path.join(HERE, 'worker.py'), self.path, self.outdir,
-               '--mc', '256', '--texture', '1024', '--weights', os.path.join(HERE, 'weights', 'model_bf16.ckpt')]
-        if box:
+               '--mc', '256', '--texture', '1024',
+               '--weights', os.path.join(HERE, 'weights', 'model_bf16.ckpt')]
+        if tripo_mode:
+            cmd += ['--provider', 'tripo']
+        elif box:
             cmd += ['--crop-box', ','.join(f'{v:.4f}' for v in box)]
+        threading.Thread(target=self.run, args=(cmd,), daemon=True).start()
+
+    def convert_four(self):
+        """Four photos in view order: front, left, back, right."""
+        if len(self.four) != 4:
+            return
+        self.btn4.config(state='disabled')
+        self.outdir = os.path.join(HERE, 'output',
+                                   os.path.splitext(os.path.basename(self.four[0]))[0] + '_4views')
+        cmd = [sys.executable, os.path.join(HERE, 'worker.py'), ','.join(self.four),
+               self.outdir, '--multiview', '--max-image-size', '1000']
+        if self.provider.get() == 'tripo':
+            cmd += ['--provider', 'tripo']
         threading.Thread(target=self.run, args=(cmd,), daemon=True).start()
 
     def run(self, cmd):
@@ -154,6 +241,7 @@ class App:
                 m = self.q.get_nowait()
                 if m == '__done__':
                     self.btn.config(state='normal')
+                    self.btn4.config(state='normal' if len(self.four) == 4 else 'disabled')
                     if self.outdir and os.path.isdir(self.outdir):
                         try:
                             os.startfile(self.outdir)  # Windows
