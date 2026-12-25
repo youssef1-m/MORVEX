@@ -130,6 +130,29 @@ MORVEX runs entirely on your own computer. There is no API, no account, no key, 
 nothing to pay. It works with the internet switched off, and your photos never leave the
 machine. The models it uses are already inside this folder.
 
+## The files it writes
+
+One mesh, every format, chosen in the window or with `--formats stl,glb,blend`:
+
+| Format | Keeps colour | What it is for |
+| --- | --- | --- |
+| STL (binary) | no, geometry only | printing. Scaled so the longest side is the size you ask for (100 mm by default) |
+| GLB | yes, baked texture | the one to look at, and the one that opens in Blender, Windows 3D Viewer and most viewers |
+| OBJ + MTL + PNG | yes, texture and material files beside it | older tools and slicers that want OBJ |
+| PLY | yes, vertex colours | scanning and research tools |
+| 3MF | yes | modern slicers (PrusaSlicer, Bambu Studio, Cura) |
+| FBX | yes, with the texture attached | game engines and DCC tools |
+| .blend | yes, material wired to the texture | a real Blender scene with the object named, written by Blender itself through the bundled bpy module, so you can open it and edit it |
+
+STL is the only geometry-only format: it carries no colour by design, not because the colour was
+lost. The result line and a note beside the files say which formats were written, which were
+skipped and why.
+
+The .blend and .fbx writers use Blender as a Python module (bpy 4.2 LTS), which is inside this
+folder. That costs about 615 MB of the folder size and is why the portable zip is 1.6 GB instead
+of 1.3 GB. If bpy ever fails to import on a machine, those two formats are skipped with a plain
+message and everything else still works.
+
 ## Symmetry prior (one photo, symmetric objects)
 
 `--symmetry auto|on|off` (default `auto`). When the photo's silhouette is left-right symmetric enough (score >= 0.90), the visible half is mirrored across the view plane and welded with a smoothed seam, instead of trusting the network's invented back. On an asymmetric object (a teapot with a side handle) the gate keeps it off. This is a prior, not inference: it assumes the object is symmetric, which is right for figurines and wrong for most real things.
