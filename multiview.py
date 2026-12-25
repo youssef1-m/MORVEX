@@ -137,8 +137,17 @@ def run_openmvs(ws, bindir, workdir, log=print, threads=None, sparse_model=None)
         sparse_model = os.path.join(ws, 'sparse', '0')
     os.makedirs(workdir, exist_ok=True)
     scene = os.path.join(workdir, 'scene.mvs')
-    log(f'openmvs: input model {sparse_model}, {threads} threads')
-    _run([exe('InterfaceCOLMAP'), '-i', sparse_model, '-o', scene,
+    # InterfaceCOLMAP reads <input>/sparse/cameras.bin, so stage the chosen model in
+    # that exact layout instead of pointing it at the model folder itself.
+    stage = os.path.join(workdir, 'colmap_in')
+    stage_sparse = os.path.join(stage, 'sparse')
+    os.makedirs(stage_sparse, exist_ok=True)
+    for f in ('cameras.bin', 'images.bin', 'points3D.bin', 'rigs.bin', 'frames.bin'):
+        src = os.path.join(sparse_model, f)
+        if os.path.exists(src):
+            shutil.copyfile(src, os.path.join(stage_sparse, f))
+    log(f'openmvs: input model {sparse_model} staged at {stage}, {threads} threads')
+    _run([exe('InterfaceCOLMAP'), '-i', stage, '-o', scene,
           '--image-folder', os.path.join(ws, 'images')], log)
     _run([exe('DensifyPointCloud'), '-t', str(threads), scene], log)
     dense = os.path.join(workdir, 'scene_dense.mvs')
