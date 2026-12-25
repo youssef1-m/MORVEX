@@ -137,18 +137,28 @@ def run_openmvs(ws, bindir, workdir, log=print, threads=None, sparse_model=None)
         sparse_model = os.path.join(ws, 'sparse', '0')
     os.makedirs(workdir, exist_ok=True)
     scene = os.path.join(workdir, 'scene.mvs')
-    # InterfaceCOLMAP reads <input>/sparse/cameras.bin, so stage the chosen model in
-    # that exact layout instead of pointing it at the model folder itself.
+    # OpenMVS only accepts PINHOLE cameras, and COLMAP solved these photos with OPENCV
+    # lenses. Undistort the images and the model into a fresh workspace, which is the
+    # honest fix: the pixels really are rectified, so PINHOLE is true for them.
     stage = os.path.join(workdir, 'colmap_in')
-    stage_sparse = os.path.join(stage, 'sparse')
-    os.makedirs(stage_sparse, exist_ok=True)
-    for f in ('cameras.bin', 'images.bin', 'points3D.bin', 'rigs.bin', 'frames.bin'):
-        src = os.path.join(sparse_model, f)
-        if os.path.exists(src):
-            shutil.copyfile(src, os.path.join(stage_sparse, f))
+    stage_images = os.path.join(stage, 'images')
+    try:
+        import pycolmap
+        t = time.time()
+        pycolmap.undistort_images(stage, sparse_model, os.path.join(ws, 'images'))
+        log(f'undistort {time.time() - t:.1f}s -> {stage}')
+    except Exception as e:
+        log('undistort unavailable, staging the model as-is: ' + repr(e))
+        stage_sparse = os.path.join(stage, 'sparse')
+        os.makedirs(stage_sparse, exist_ok=True)
+        for f in ('cameras.bin', 'images.bin', 'points3D.bin', 'rigs.bin', 'frames.bin'):
+            src = os.path.join(sparse_model, f)
+            if os.path.exists(src):
+                shutil.copyfile(src, os.path.join(stage_sparse, f))
+        stage_images = os.path.join(ws, 'images')
     log(f'openmvs: input model {sparse_model} staged at {stage}, {threads} threads')
     _run([exe('InterfaceCOLMAP'), '-i', stage, '-o', scene,
-          '--image-folder', os.path.join(ws, 'images')], log)
+          '--image-folder', stage_images], log)
     _run([exe('DensifyPointCloud'), '-t', str(threads), scene], log)
     dense = os.path.join(workdir, 'scene_dense.mvs')
     _run([exe('ReconstructMesh'), dense], log)
