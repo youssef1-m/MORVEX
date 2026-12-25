@@ -90,7 +90,9 @@ This is a different engine from the single-photo path, and it is chosen by how m
 
 - **What it is:** real photogrammetry - pycolmap (COLMAP) structure-from-motion, PatchMatch stereo, stereo fusion, then an Open3D Poisson surface. It measures the geometry the photos actually show and does not invent the side it never saw.
 - **What it needs:** 20-30 overlapping photos walking around the object, even light, no motion blur, no mirror or transparent surfaces. With 3-4 photos it will not fuse, and the app says so instead of returning a blob.
-- **What it costs:** minutes, not seconds - SfM plus PatchMatch on a laptop CPU. Add about 100 MB to the download.
+- **What it costs:** minutes, not seconds - SfM plus PatchMatch on a laptop CPU.
+- **In the portable build:** the shipped folder is the single-photo build. Multi-photo needs two extra packages, which install into the bundled Python with no admin rights:
+  `python\python.exe -m pip install pycolmap open3d shapely rtree mapbox-earcut`
 - **What it is not:** it is not a learned multi-view model. Checkpoints like Hunyuan3D-2mv, Pixal3D or TripoSG fuse views properly, but they are GPU-class and will not run on a school laptop. Shipping a heuristic and calling it inference would be dishonest, so the honest split is: one photo -> TripoSR (guesses the back), many photos -> photogrammetry (measures it).
 
 ## Symmetry prior (one photo, symmetric objects)
