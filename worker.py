@@ -1,0 +1,50 @@
+"""Command-line entry point: one photo -> GLB / OBJ / STL.
+
+    python worker.py photo.jpg out_dir [--mc 256] [--texture 1024] [--no-crop]
+                     [--seg u2net|silueta] [--weights model.ckpt] [--low-ram]
+
+Prints one JSON line prefixed RESULT with timings and mesh stats, or ERROR.
+"""
+import argparse, json, os, sys, time
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('image')
+    ap.add_argument('outdir')
+    ap.add_argument('--mc', type=int, default=256)
+    ap.add_argument('--texture', type=int, default=1024)
+    ap.add_argument('--no-crop', action='store_true')
+    ap.add_argument('--no-texture', action='store_true')
+    ap.add_argument('--seg', default='u2net')
+    ap.add_argument('--weights', default=None)
+    ap.add_argument('--low-ram', action='store_true')
+    ap.add_argument('--size-mm', type=float, default=100.0)
+    args = ap.parse_args()
+
+    here = os.path.dirname(os.path.abspath(__file__))
+    sys.path.insert(0, here)
+    import numpy as np
+    from PIL import Image
+    import pipeline
+
+    t0 = time.time()
+    timings = {}
+    res = pipeline.run(
+        image_path=args.image, outdir=args.outdir, mc=args.mc,
+        texture_res=args.texture, crop=not args.no_crop, do_texture=not args.no_texture,
+        seg_model=args.seg, weights=args.weights, low_ram=args.low_ram,
+        size_mm=args.size_mm, timings=timings)
+    res['timings'] = timings
+    res['timings']['total_s'] = round(time.time() - t0, 1)
+    print('RESULT ' + json.dumps(res))
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        print('ERROR ' + repr(e))
+        sys.exit(1)

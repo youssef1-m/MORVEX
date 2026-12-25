@@ -1,0 +1,19 @@
+# model weights (downloaded separately, ~2 GB) - never committed
+*.ckpt
+*.onnx
+weights/
+models/
+dino/
+# python
+__pycache__/
+*.pyc
+venv/
+.venv/
+# outputs
+out/
+output/
+*.glb
+*.obj
+*.stl
+*.png
+!docs/*.png
