@@ -2,6 +2,14 @@
 
 All notable changes to MORVEX. The version here always matches the VERSION file.
 
+## [1.8.5] - 2026-12-25
+
+### Fixed
+- The repo was out of sync with the working tree: `cutout.py` in the repo lacked
+  `embedded_alpha`, so the Windows run died with "module 'cutout' has no attribute
+  'embedded_alpha'". All app modules are now copied over before each build, and this release
+  carries the current code.
+
 ## [1.8.1] - 2026-12-25
 
 ### Fixed (found by the first Windows CI run)

@@ -75,6 +75,19 @@ def crop_square(rgb, alpha, box):
     return out_rgb, out_a
 
 
+def embedded_alpha(img):
+    """If the photo already carries a real alpha channel, use it instead of guessing:
+    running a segmentation model on an already-cut-out PNG is worse than trusting it."""
+    try:
+        if img.mode in ('RGBA', 'LA'):
+            a = np.asarray(img.convert('RGBA'))[:, :, 3].astype(np.float32) / 255.0
+            if a.min() < 0.9 and (a < 0.5).mean() > 0.02:
+                return a
+    except Exception:
+        pass
+    return None
+
+
 def prepare(rgb, seg, crop=True, out_size=512, alpha=None):
     """rgb uint8 HxWx3 -> (rgb512 uint8, alpha512 float32) composited-ready."""
     if alpha is None:
