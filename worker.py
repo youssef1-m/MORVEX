@@ -25,8 +25,14 @@ def main():
     ap.add_argument('--low-ram', action='store_true')
     ap.add_argument('--size-mm', type=float, default=100.0)
     ap.add_argument('--version', action='store_true')
+    ap.add_argument('--multiview', action='store_true',
+                    help='treat the positional args as several photos of one object')
     ap.add_argument('--crop-box', default=None,
                     help='x0,y0,x1,y1 as 0-1 fractions: the object the user picked')
+    ap.add_argument('--max-image-size', type=int, default=1600,
+                    help='multiview only: downsample photos before SfM')
+    ap.add_argument('--poisson-depth', type=int, default=9,
+                    help='multiview only: surface detail (8 fast, 10 fine)')
     args = ap.parse_args()
     from version import VERSION
     if args.version:
@@ -38,6 +44,21 @@ def main():
     import numpy as np
     from PIL import Image
     import pipeline
+
+    if args.multiview or ',' in args.image:
+        # several photos of one object: measured photogrammetry, not a guess
+        import multiview
+        photos = args.image.split(',')
+        if len(photos) < 8:
+            print('WARNING: ' + str(len(photos)) + ' photos is usually too few to fuse. '
+                  'Photogrammetry wants 20-30 overlapping photos around the object.', file=sys.stderr)
+        res = multiview.reconstruct(photos, args.outdir,
+                                    max_image_size=args.max_image_size,
+                                    poisson_depth=args.poisson_depth)
+        print('RESULT ' + json.dumps({'mode': 'multiview', 'views': res['views'],
+                                      'stl': res['stl'], 'ply': res['ply'],
+                                      'timings': {'total_s': round(time.time() - t0, 1)}}))
+        return
 
     t0 = time.time()
     timings = {}

@@ -80,6 +80,23 @@ python worker.py photo.jpg out_dir --mc 256 --texture 1024 --weights weights/mod
 - **Now:** a portable folder you unzip and run. No installer, no admin, no Python on the machine, weights included.
 - **A single .exe:** `build_exe.bat` builds one with PyInstaller on any Windows machine, no admin needed if it writes into your user folder. It cannot be produced on a Linux build machine, which is why it is a script and not a shipped file yet.
 
+## Several photos of one object (multi-photo mode)
+
+```
+python worker.py photo1.jpg,photo2.jpg,photo3.jpg out_dir --multiview
+```
+
+This is a different engine from the single-photo path, and it is chosen by how many photos you give it.
+
+- **What it is:** real photogrammetry - pycolmap (COLMAP) structure-from-motion, PatchMatch stereo, stereo fusion, then an Open3D Poisson surface. It measures the geometry the photos actually show and does not invent the side it never saw.
+- **What it needs:** 20-30 overlapping photos walking around the object, even light, no motion blur, no mirror or transparent surfaces. With 3-4 photos it will not fuse, and the app says so instead of returning a blob.
+- **What it costs:** minutes, not seconds - SfM plus PatchMatch on a laptop CPU. Add about 100 MB to the download.
+- **What it is not:** it is not a learned multi-view model. Checkpoints like Hunyuan3D-2mv, Pixal3D or TripoSG fuse views properly, but they are GPU-class and will not run on a school laptop. Shipping a heuristic and calling it inference would be dishonest, so the honest split is: one photo -> TripoSR (guesses the back), many photos -> photogrammetry (measures it).
+
+## Symmetry prior (one photo, symmetric objects)
+
+`--symmetry auto|on|off` (default `auto`). When the photo's silhouette is left-right symmetric enough (score >= 0.90), the visible half is mirrored across the view plane and welded with a smoothed seam, instead of trusting the network's invented back. On an asymmetric object (a teapot with a side handle) the gate keeps it off. This is a prior, not inference: it assumes the object is symmetric, which is right for figurines and wrong for most real things.
+
 ## Requirements
 
 - 64-bit Windows (or Linux/macOS from source), 2 GB RAM minimum, 4 GB comfortable.

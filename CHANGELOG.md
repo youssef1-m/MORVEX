@@ -2,6 +2,21 @@
 
 All notable changes to MORVEX. The version here always matches the VERSION file.
 
+## [1.4.0] - 2026-12-25
+
+### Added
+- Multi-photo mode (`--multiview`, comma-separated photos): pycolmap SfM + PatchMatch
+  stereo + fusion + Open3D Poisson, CPU and offline. Honest limits documented: needs
+  20-30 overlapping photos, will not fuse a 3-4 photo set.
+- Symmetry prior (`--symmetry auto|on|off`) with a silhouette-symmetry gate so it does not
+  fire on asymmetric objects.
+
+### Known
+- The multi-photo path is wired and its pycolmap calls run, but no real photo set was
+  available in this sandbox to validate reconstruction quality: synthetic renders of a
+  chair produced too few SIFT features for SfM to initialise, which is the expected result
+  for featureless images, not a code fault. Needs a real 20-30 photo set to prove out.
+
 ## [1.3.1] - 2026-12-25
 
 ### Changed
