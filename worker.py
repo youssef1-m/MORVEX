@@ -9,6 +9,10 @@ import argparse, json, os, sys, time
 
 
 def main():
+    if '--version' in sys.argv:
+        from version import VERSION
+        print(f'MORVEX {VERSION}')
+        return
     ap = argparse.ArgumentParser()
     ap.add_argument('image')
     ap.add_argument('outdir')
@@ -20,7 +24,12 @@ def main():
     ap.add_argument('--weights', default=None)
     ap.add_argument('--low-ram', action='store_true')
     ap.add_argument('--size-mm', type=float, default=100.0)
+    ap.add_argument('--version', action='store_true')
     args = ap.parse_args()
+    from version import VERSION
+    if args.version:
+        print(f'MORVEX {VERSION}')
+        return
 
     here = os.path.dirname(os.path.abspath(__file__))
     sys.path.insert(0, here)

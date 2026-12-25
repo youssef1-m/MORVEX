@@ -13,6 +13,10 @@ OUT = os.environ.get('MORVEX_OUT', '/tmp/mv/out')
 
 
 def main():
+    if '--version' in sys.argv:
+        from version import VERSION
+        print(f'MORVEX {VERSION}')
+        return
     ap = argparse.ArgumentParser()
     ap.add_argument('stage')
     ap.add_argument('args', nargs='*')
@@ -24,7 +28,12 @@ def main():
     ap.add_argument('--no-project', action='store_true')
     ap.add_argument('--smooth', type=int, default=0)
     ap.add_argument('--weights', default='/tmp/mv/dl/model_bf16.ckpt')
+    ap.add_argument('--version', action='store_true')
     a = ap.parse_args()
+    from version import VERSION
+    if a.version:
+        print(f'MORVEX {VERSION}')
+        return
     import pipeline, cutout, render, metrics
     from PIL import Image
     t0 = time.time()

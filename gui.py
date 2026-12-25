@@ -7,6 +7,8 @@ import os, queue, subprocess, sys, threading
 import tkinter as tk
 from tkinter import filedialog, messagebox
 
+from version import VERSION
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -15,9 +17,10 @@ class App:
         self.root = root
         self.path = None
         self.q = queue.Queue()
-        root.title('MORVEX - photo to 3D')
+        root.title(f'MORVEX {VERSION} - photo to 3D')
         root.geometry('560x380')
         tk.Label(root, text='MORVEX', font=('Segoe UI', 20, 'bold')).pack(pady=(14, 0))
+        tk.Label(root, text=f'version {VERSION}', fg='#777', font=('Segoe UI', 9)).pack()
         tk.Label(root, text='Pick one photo of a single object, then press Convert.',
                  font=('Segoe UI', 10)).pack(pady=(0, 10))
         self.lbl = tk.Label(root, text='no photo chosen', fg='#555')
