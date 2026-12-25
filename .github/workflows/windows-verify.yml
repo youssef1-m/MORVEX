@@ -1,0 +1,140 @@
+name: windows-verify
+
+# Manual or on a tag. Never on every push: it downloads a 1.27 GB release asset.
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show runner disk
+        shell: pwsh
+        run: Get-PSDrive C | Select-Object Used,Free
+
+      - name: Download the portable release asset
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          New-Item -ItemType Directory -Force -Path C:\m | Out-Null
+          gh release download --repo ${{ github.repository }} --pattern MORVEX_portable_win64.zip --dir C:\m --clobber
+          Get-Item C:\m\MORVEX_portable_win64.zip | Select-Object Name,Length
+
+      - name: Unzip
+        shell: pwsh
+        run: |
+          Expand-Archive -Path C:\m\MORVEX_portable_win64.zip -DestinationPath C:\m -Force
+          Get-ChildItem C:\m\MORVEX | Select-Object Name
+          # the zip is not needed after this and the runner disk is finite
+          Remove-Item C:\m\MORVEX_portable_win64.zip -Force
+          Get-PSDrive C | Select-Object Used,Free
+
+      - name: Import every dependency
+        shell: pwsh
+        run: |
+          $env:PYTHONPATH = "C:\m\MORVEX\app"
+          @'
+          import importlib, sys, platform
+          print("python", sys.version, platform.machine())
+          mods = ["numpy","PIL","trimesh","torch","torchvision","onnxruntime","transformers",
+                  "omegaconf","einops","skimage","scipy","xatlas","shapely","rtree",
+                  "mapbox_earcut","pycolmap","open3d","tkinter"]
+          bad = []
+          for m in mods:
+              try:
+                  mod = importlib.import_module(m)
+                  v = getattr(mod, "__version__", "?")
+                  print("OK", m, v)
+              except Exception as e:
+                  print("FAIL", m, repr(e))
+                  bad.append(m)
+          print("FAILED_MODULES", bad)
+          sys.exit(1 if bad else 0)
+          '@ | Set-Content -Encoding utf8 C:\m\imports.py
+          C:\m\MORVEX\python\python.exe C:\m\imports.py
+
+      - name: Single-photo run on a public test image
+        shell: pwsh
+        run: |
+          $env:PYTHONPATH   = "C:\m\MORVEX\app"
+          $env:MORVEX_SHIM  = "C:\m\MORVEX\app"
+          $env:TRIPOSR_DIR  = "C:\m\MORVEX\weights"
+          $env:MORVEX_MODELS= "C:\m\MORVEX\weights"
+          New-Item -ItemType Directory -Force -Path C:\m\out | Out-Null
+          Invoke-WebRequest -Uri "https://raw.githubusercontent.com/VAST-AI-Research/TripoSR/main/examples/chair.png" -OutFile C:\m\chair.png
+          $sw = [Diagnostics.Stopwatch]::StartNew()
+          C:\m\MORVEX\python\python.exe C:\m\MORVEX\app\worker.py C:\m\chair.png C:\m\out\chair --mc 160 --texture 512 --weights C:\m\MORVEX\weights\model_bf16.ckpt 2>&1 | Tee-Object -FilePath C:\m\single.log
+          $sw.Stop()
+          "SINGLE_WALL_SECONDS=" + [math]::Round($sw.Elapsed.TotalSeconds,1) | Tee-Object -FilePath C:\m\single.log -Append
+          if (-not (Test-Path C:\m\out\chair\chair.glb)) { throw "single-photo run produced no GLB" }
+
+      - name: Fetch a real photo set (AliceVision Monstree, 41 photos)
+        shell: pwsh
+        run: |
+          git clone --depth 1 https://github.com/alicevision/dataset_monstree.git C:\m\monstree
+          $env:PYTHONPATH = "C:\m\MORVEX\app"
+          @'
+          from PIL import Image
+          import glob, os
+          os.makedirs(r"C:\m\monstree_small", exist_ok=True)
+          files = sorted(glob.glob(r"C:\m\monstree\full\*.JPG"))
+          for f in files:
+              im = Image.open(f); im.thumbnail((800, 800), Image.LANCZOS)
+              im.save(os.path.join(r"C:\m\monstree_small", os.path.basename(f).replace(".JPG", ".jpg")), quality=92)
+          print("resized", len(files))
+          '@ | Set-Content -Encoding utf8 C:\m\resize.py
+          C:\m\MORVEX\python\python.exe C:\m\resize.py
+
+      - name: Multi-photo run with the OpenMVS dense stage
+        shell: pwsh
+        run: |
+          $env:PYTHONPATH   = "C:\m\MORVEX\app"
+          $env:MORVEX_OPENMVS = "C:\m\MORVEX\openmvs"
+          $photos = (Get-ChildItem C:\m\monstree_small\*.jpg | ForEach-Object { $_.FullName }) -join ","
+          $sw = [Diagnostics.Stopwatch]::StartNew()
+          C:\m\MORVEX\python\python.exe C:\m\MORVEX\app\worker.py $photos C:\m\out\monstree --multiview --dense openmvs --max-image-size 800 2>&1 | Tee-Object -FilePath C:\m\multi.log
+          $sw.Stop()
+          "MULTI_WALL_SECONDS=" + [math]::Round($sw.Elapsed.TotalSeconds,1) | Tee-Object -FilePath C:\m\multi.log -Append
+          Get-ChildItem C:\m\out\monstree -Recurse | Select-Object FullName,Length | Tee-Object -FilePath C:\m\multi.log -Append
+          if (-not (Test-Path C:\m\out\monstree\openmvs)) { throw "OpenMVS dense stage did not run" }
+
+      - name: GUI import path
+        shell: pwsh
+        run: |
+          $env:PYTHONPATH = "C:\m\MORVEX\app"
+          @'
+          import sys
+          try:
+              import gui
+              print("GUI_IMPORT_OK version", getattr(gui, "VERSION", "?"))
+          except Exception as e:
+              print("GUI_IMPORT_FAIL", repr(e)); sys.exit(1)
+          try:
+              import tkinter
+              r = tkinter.Tk(); r.destroy(); print("GUI_WINDOW_OK")
+          except Exception as e:
+              print("GUI_WINDOW_SKIPPED no display:", repr(e))
+          '@ | Set-Content -Encoding utf8 C:\m\gui_check.py
+          C:\m\MORVEX\python\python.exe C:\m\gui_check.py
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: morvex-windows-results
+          path: |
+            C:\m\single.log
+            C:\m\multi.log
+            C:\m\out\**
+          if-no-files-found: warn
+          retention-days: 14
