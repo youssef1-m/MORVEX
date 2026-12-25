@@ -55,8 +55,8 @@ class App:
         root.configure(bg=BG)
         self.set_icon(root)
         _dark_title_bar(root)
-        root.geometry('600x720')
-        root.minsize(560, 680)
+        root.geometry('600x700')
+        root.minsize(560, 640)
 
         self.header_img = self._load_header(root)
         if self.header_img is not None:
@@ -111,14 +111,14 @@ class App:
         # convert
         self.btn = tk.Button(root, text='Convert', command=self.convert, font=(FONT, 11, 'bold'),
                              bg=VIOLET, fg='white', activebackground=VIOLET_LIGHT,
-                             activeforeground='white', relief='flat', bd=0, pady=8,
-                             state='disabled', cursor='hand2')
+                             activeforeground='white', disabledforeground='#C1B0DA',
+                             relief='flat', bd=0, pady=8, state='disabled', cursor='hand2')
         self.btn.pack(fill='x', padx=18, pady=12)
 
         self.status = tk.Label(root, text='Ready.', font=(FONT, 9), bg=BG, fg=MUTED)
         self.status.pack()
 
-        self.log = tk.Text(root, height=9, bg=PANEL, fg=TEXT, insertbackground=VIOLET_LIGHT,
+        self.log = tk.Text(root, height=7, bg=PANEL, fg=TEXT, insertbackground=VIOLET_LIGHT,
                            relief='flat', bd=0, font=('Consolas', 9), padx=8, pady=6)
         self.log.pack(fill='both', expand=True, padx=18, pady=(6, 14))
 
