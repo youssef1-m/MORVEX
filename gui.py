@@ -240,6 +240,13 @@ class App:
         self.root.wait_window(win)
         return state['box']
 
+    def weights_path(self):
+        for base in (os.path.join(os.path.dirname(HERE), 'weights'), os.path.join(HERE, 'weights')):
+            p = os.path.join(base, 'model_bf16.ckpt')
+            if os.path.exists(p):
+                return p
+        return os.path.join(os.path.dirname(HERE), 'weights', 'model_bf16.ckpt')
+
     def selected_formats(self):
         picked = [k for k, v in self.fmt_vars.items() if v.get()]
         return picked or list(DEFAULT_ON)
@@ -255,7 +262,7 @@ class App:
         cmd = [sys.executable, os.path.join(HERE, 'worker.py'), self.path, self.outdir,
                '--quality', self.quality.get(),
                '--formats', ','.join(self.selected_formats()),
-               '--weights', os.path.join(HERE, 'weights', 'model_bf16.ckpt')]
+               '--weights', self.weights_path()]
         if box:
             cmd += ['--crop-box', ','.join('%.4f' % v for v in box)]
         self.say('engine: local (offline)   quality: %s   files: %s'
@@ -275,7 +282,9 @@ class App:
                 if line.startswith(('cleanup:', 'export ')):
                     self.q.put(line)
         except Exception as e:
-            self.q.put('failed: %r' % (e,))
+            import traceback
+            self.q.put('failed: %s' % (traceback.format_exc().strip().splitlines()[-1],))
+            self.q.put('command was: %s' % ' '.join(cmd[:2]))
         self.q.put('__done__')
 
     def drain(self):
