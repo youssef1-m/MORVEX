@@ -28,8 +28,22 @@ def view_matrix(eye, target=(0.0, 0.0, 0.0), up=(0.0, 0.0, 1.0)):
     return R, eye
 
 
+def sample_texture(tex, u, v):
+    """Bilinear sample of an HxWx3 texture at uv in 0..1 (v flipped)."""
+    h, w = tex.shape[:2]
+    x = np.clip(u, 0, 1) * (w - 1)
+    y = np.clip(1.0 - v, 0, 1) * (h - 1)
+    x0 = np.floor(x).astype(int); y0 = np.floor(y).astype(int)
+    x1 = np.clip(x0 + 1, 0, w - 1); y1 = np.clip(y0 + 1, 0, h - 1)
+    fx = (x - x0)[..., None]; fy = (y - y0)[..., None]
+    t00 = tex[y0, x0]; t10 = tex[y0, x1]; t01 = tex[y1, x0]; t11 = tex[y1, x1]
+    top = t00 * (1 - fx) + t10 * fx
+    bot = t01 * (1 - fx) + t11 * fx
+    return top * (1 - fy) + bot * fy
+
+
 def render(vertices, faces, colors=None, size=256, azimuth=0.0, elevation=0.0,
-           radius=1.9, fov=40.0, bg=0.5, supersample=1):
+           radius=1.9, fov=40.0, bg=0.5, supersample=1, uv=None, tex=None):
     """Return dict(rgb, mask, depth). colors: (N,3) float in 0..1."""
     V = np.asarray(vertices, np.float64)
     F = np.asarray(faces, np.int64)
@@ -95,7 +109,12 @@ def render(vertices, faces, colors=None, size=256, azimuth=0.0, elevation=0.0,
         w0 = (l0 / z[a]) * zz
         w1 = (l1 / z[b]) * zz
         w2 = (l2 / z[c]) * zz
-        col = (w0[..., None] * C[a] + w1[..., None] * C[b] + w2[..., None] * C[c])
+        if tex is not None and uv is not None:
+            uu = w0 * uv[a, 0] + w1 * uv[b, 0] + w2 * uv[c, 0]
+            vv = w0 * uv[a, 1] + w1 * uv[b, 1] + w2 * uv[c, 1]
+            col = sample_texture(tex, uu, vv)
+        else:
+            col = (w0[..., None] * C[a] + w1[..., None] * C[b] + w2[..., None] * C[c])
         tgt = rgb[iy0:iy1 + 1, ix0:ix1 + 1]
         tgt[upd] = col[upd]
         m = mask[iy0:iy1 + 1, ix0:ix1 + 1]
