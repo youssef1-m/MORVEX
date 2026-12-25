@@ -46,8 +46,8 @@ def _bpy():
         return e
 
 
-def _write_blender(mesh, path, name, texture_png=None, log=print):
-    """A genuine .blend: one named object, one material, texture wired if there is one."""
+def _build_scene(mesh, name, texture_png=None, log=print):
+    """Put the mesh in a fresh Blender scene with a material, ready to save or export."""
     bpy = _bpy()
     if not hasattr(bpy, 'ops'):
         raise RuntimeError('bpy is not available: %r' % (bpy,))
@@ -73,23 +73,30 @@ def _write_blender(mesh, path, name, texture_png=None, log=print):
         except Exception as e:
             log('blend: texture not wired (%r)' % (e,))
     me.materials.append(mat)
+    return obj
+
+
+def _write_blender(mesh, path, name, texture_png=None, log=print):
+    """A genuine .blend: one named object, one material, texture wired if there is one."""
+    bpy = _bpy()
+    if not hasattr(bpy, 'ops'):
+        raise RuntimeError('bpy is not available: %r' % (bpy,))
+    _build_scene(mesh, name, texture_png=texture_png, log=log)
     bpy.ops.wm.save_as_mainfile(filepath=path)
+    if not os.path.exists(path):
+        raise RuntimeError('Blender reported a save but wrote no file')
     return path
 
 
 def _write_fbx(mesh, path, name, texture_png=None, log=print):
+    """FBX straight from the scene. It must never touch the .blend output file."""
     bpy = _bpy()
     if not hasattr(bpy, 'ops'):
         raise RuntimeError('bpy is not available: %r' % (bpy,))
-    blend = os.path.splitext(path)[0] + '.blend'
-    _write_blender(mesh, blend, name, texture_png=texture_png, log=log)
-    try:
-        bpy.ops.export_scene.fbx(filepath=path, use_selection=False)
-    finally:
-        try:
-            os.remove(blend)
-        except OSError:
-            pass
+    _build_scene(mesh, name, texture_png=texture_png, log=log)
+    bpy.ops.export_scene.fbx(filepath=path, use_selection=False)
+    if not os.path.exists(path):
+        raise RuntimeError('Blender reported an FBX export but wrote no file')
     return path
 
 
