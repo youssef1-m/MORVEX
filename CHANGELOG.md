@@ -2,6 +2,15 @@
 
 All notable changes to MORVEX. The version here always matches the VERSION file.
 
+## [1.3.0] - 2026-12-25
+
+### Added
+- Portable Windows 64-bit build scripts and launcher: `run.bat`, `MORVEX.bat`,
+  `build_exe.bat` (single .exe via PyInstaller on a Windows machine), `PORTABLE_README.txt`
+  for the end user. The release folder ships Python 3.11 with tkinter, all wheels and the
+  model weights inside `weights/`, so it runs offline with nothing installed.
+  Assembled folder: 1.70 GB, zip 1.10 GB.
+
 ## [1.2.2] - 2026-12-25
 
 ### Added
