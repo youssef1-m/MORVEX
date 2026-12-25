@@ -158,6 +158,66 @@ jobs:
           '@ | Set-Content -Encoding utf8 C:\m\export_check.py
           C:\m\MORVEX\python\python.exe C:\m\export_check.py
 
+      - name: Drive a real conversion through the window
+        shell: pwsh
+        run: |
+          $env:PYTHONPATH = "C:\m\MORVEX\app"
+          $env:MORVEX_MODELS = "C:\m\MORVEX\weights"
+          New-Item -ItemType Directory -Force -Path C:\m\out | Out-Null
+          @'
+          import os, sys, time, json
+          sys.path.insert(0, r"C:\m\MORVEX\app")
+          os.environ["MORVEX_MODELS"] = r"C:\m\MORVEX\weights"
+          import tkinter as tk
+          import gui
+          root = tk.Tk()
+          app = gui.App(root)
+          app.pick_box = lambda p: None          # the click path without the drag dialog
+          app.path = r"C:\m\chair.png"
+          app.lbl.config(text="chair.png")
+          app._set_convert_enabled(True)
+          app.quality.set("fast")
+          app.convert()                          # the same handler the button calls
+          from PIL import ImageGrab
+          start = time.time()
+          shot_running = shot_done = False
+          while time.time() - start < 420:
+              root.update()
+              time.sleep(0.2)
+              if not shot_running and time.time() - start > 20:
+                  ImageGrab.grab().save(r"C:\m\out\gui_running.png")
+                  shot_running = True
+              if shot_running and app.btn["bg"] == gui.BUTTON_ON:
+                  break
+          root.update()
+          ImageGrab.grab().save(r"C:\m\out\gui_done.png")
+          print("LOG_START")
+          print(app.log.get("1.0", "end").strip())
+          print("LOG_END")
+          print("OUTDIR", app.outdir)
+          print("FILES", json.dumps(sorted(os.listdir(app.outdir)) if os.path.isdir(app.outdir) else []))
+          root.destroy()
+          '@ | Set-Content -Encoding utf8 C:\m\gui_drive.py
+          C:\m\MORVEX\python\python.exe C:\m\gui_drive.py
+
+      - name: Open the .blend back in Blender and check what is inside
+        shell: pwsh
+        run: |
+          $env:PYTHONPATH = "C:\m\MORVEX\app"
+          @'
+          import glob, bpy
+          paths = glob.glob(r"C:\m\out\chair\*.blend") + glob.glob(r"C:\m\out\export_check\*.blend")
+          print("BLEND_FILES", paths)
+          for path in paths[:2]:
+              bpy.ops.wm.open_mainfile(filepath=path)
+              objs = [o.name for o in bpy.data.objects]
+              mats = [m.name for m in bpy.data.materials]
+              imgs = [i.name for i in bpy.data.images]
+              meshes = {o.name: len(o.data.polygons) for o in bpy.data.objects if o.type == "MESH"}
+              print("BLEND", path, "objects", objs, "materials", mats, "images", imgs, "faces", meshes)
+          '@ | Set-Content -Encoding utf8 C:\m\blend_check.py
+          C:\m\MORVEX\python\python.exe C:\m\blend_check.py
+
       - name: Screenshot the window
         shell: pwsh
         run: |

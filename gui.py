@@ -24,6 +24,8 @@ VIOLET = '#5E1AD8'      # accent
 VIOLET_LIGHT = '#B474FA'  # accent, light
 TEXT = '#C1B0DA'        # Lavender White
 MUTED = '#4F4670'       # Metal Mid, secondary text
+BUTTON_ON = '#5E1AD8'    # violet, ready
+BUTTON_OFF = '#2A1E4A'   # muted violet, nothing to convert yet
 
 FONT = 'Segoe UI'
 FORMAT_LABELS = [('stl', 'STL (print)'), ('glb', 'GLB'), ('blend', 'Blender .blend'),
@@ -109,11 +111,15 @@ class App:
                  font=(FONT, 8), bg=BG, fg=MUTED).pack(anchor='w', pady=(2, 0))
 
         # convert
-        self.btn = tk.Button(root, text='Convert', command=self.convert, font=(FONT, 11, 'bold'),
-                             bg=VIOLET, fg='white', activebackground=VIOLET_LIGHT,
-                             activeforeground='white', disabledforeground='#C1B0DA',
-                             relief='flat', bd=0, pady=8, state='disabled', cursor='hand2')
+        # A Label styled as a button: Tk's Button greys its own text on Windows and the
+        # label came out dark violet on violet. This keeps the wording readable in every state.
+        self.btn = tk.Label(root, text='Convert', font=(FONT, 11, 'bold'), bg=BUTTON_OFF,
+                            fg='#FFFFFF', pady=9, cursor='hand2')
         self.btn.pack(fill='x', padx=18, pady=12)
+        self.btn.bind('<Button-1>', lambda e: self.convert() if self.path else None)
+        self.btn.bind('<Enter>', lambda e: self.btn.config(bg=BUTTON_ON if self.path else BUTTON_OFF))
+        self.btn.bind('<Leave>', lambda e: self.btn.config(bg=BUTTON_ON if self.path else BUTTON_OFF))
+        self._set_convert_enabled(False)
 
         self.status = tk.Label(root, text='Ready.', font=(FONT, 9), bg=BG, fg=MUTED)
         self.status.pack()
@@ -158,12 +164,15 @@ class App:
             except Exception:
                 continue
 
+    def _set_convert_enabled(self, on):
+        self.btn.config(bg=BUTTON_ON if on else BUTTON_OFF, fg='#FFFFFF')
+
     def choose(self):
         p = filedialog.askopenfilename(filetypes=[('Images', '*.jpg *.jpeg *.png *.webp *.bmp')])
         if p:
             self.path = p
             self.lbl.config(text=os.path.basename(p))
-            self.btn.config(state='normal')
+            self._set_convert_enabled(True)
             self.status.config(text='Ready: ' + os.path.basename(p))
 
     def say(self, msg):
@@ -239,7 +248,7 @@ class App:
         if not self.path:
             return
         box = self.pick_box(self.path)
-        self.btn.config(state='disabled')
+        self._set_convert_enabled(False)
         self.status.config(text='Working...')
         name = os.path.splitext(os.path.basename(self.path))[0]
         self.outdir = os.path.join(HERE, 'output', name)
@@ -274,7 +283,7 @@ class App:
             while True:
                 m = self.q.get_nowait()
                 if m == '__done__':
-                    self.btn.config(state='normal')
+                    self._set_convert_enabled(True)
                     self.status.config(text='Done. Files are in the output folder.')
                     if self.outdir and os.path.isdir(self.outdir):
                         try:
