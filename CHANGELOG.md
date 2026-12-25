@@ -2,6 +2,18 @@
 
 All notable changes to MORVEX. The version here always matches the VERSION file.
 
+## [1.8.1] - 2026-12-25
+
+### Fixed (found by the first Windows CI run)
+- `transformers` failed to import on Windows: `No module named 'httpcore2'`. huggingface_hub
+  is now pinned to 0.19.4 with tokenizers 0.14.1, matching the versions that work here.
+- `open3d` failed to import: `No module named 'pydantic'`. pydantic and pydantic-core are now
+  bundled.
+- shapely, rtree and mapbox_earcut were missing from the bundle (the wheel cache was reused
+  from before they were added); the bundle script now always refreshes its wheel set.
+- xatlas has no Windows wheel for CPython 3.11; it is optional in the app, so CI no longer
+  requires it.
+
 ## [1.7.1] - 2026-12-25
 
 ### Added

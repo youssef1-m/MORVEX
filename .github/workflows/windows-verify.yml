@@ -46,8 +46,9 @@ jobs:
           @'
           import importlib, sys, platform
           print("python", sys.version, platform.machine())
+          # xatlas is optional: the app unwraps with its own numpy code by default
           mods = ["numpy","PIL","trimesh","torch","torchvision","onnxruntime","transformers",
-                  "omegaconf","einops","skimage","scipy","xatlas","shapely","rtree",
+                  "omegaconf","einops","skimage","scipy","shapely","rtree",
                   "mapbox_earcut","pycolmap","open3d","tkinter"]
           bad = []
           for m in mods:
