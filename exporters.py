@@ -73,6 +73,11 @@ def _build_scene(mesh, name, texture_png=None, log=print):
         except Exception as e:
             log('blend: texture not wired (%r)' % (e,))
     me.materials.append(mat)
+    try:
+        # Pack the texture into the .blend so the file travels on its own.
+        bpy.ops.file.pack_all()
+    except Exception as e:
+        log('blend: could not pack the texture (%r)' % (e,))
     return obj
 
 
