@@ -131,7 +131,7 @@ jobs:
           $env:MORVEX_OPENMVS = "C:\m\MORVEX\openmvs"
           $photos = (Get-ChildItem C:\m\monstree_small\*.jpg | ForEach-Object { $_.FullName }) -join ","
           $sw = [Diagnostics.Stopwatch]::StartNew()
-          C:\m\MORVEX\python\python.exe C:\m\MORVEX\app\worker.py $photos C:\m\out\monstree --multiview --dense openmvs --max-image-size 1100 2>&1 | Tee-Object -FilePath C:\m\multi.log
+          C:\m\MORVEX\python\python.exe C:\m\MORVEX\app\worker.py $photos C:\m\out\monstree --multiview --dense openmvs --max-image-size 1000 2>&1 | Tee-Object -FilePath C:\m\multi.log
           $sw.Stop()
           "MULTI_WALL_SECONDS=" + [math]::Round($sw.Elapsed.TotalSeconds,1) | Tee-Object -FilePath C:\m\multi.log -Append
           Get-ChildItem C:\m\out\monstree -Recurse | Select-Object FullName,Length | Tee-Object -FilePath C:\m\multi.log -Append

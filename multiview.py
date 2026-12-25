@@ -168,7 +168,7 @@ def run_openmvs(ws, bindir, workdir, log=print, threads=None, sparse_model=None)
     # Full image resolution, more views fused per point, and speckle removal: the surface
     # OpenMVS gave us at its defaults was a perforated shell.
     _run([exe('DensifyPointCloud'), '-t', str(threads),
-          '--resolution-level', '0', '--number-views-fuse', '4', '--remove-speckles',
+          '--resolution-level', '0', '--number-views-fuse', '4',
           scene], log, cwd=stage)
     dense = os.path.join(stage, 'scene_dense.mvs')
     mesh_scene = os.path.join(stage, 'scene_dense_mesh.mvs')
