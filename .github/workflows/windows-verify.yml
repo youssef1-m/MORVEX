@@ -69,6 +69,7 @@ jobs:
         run: |
           $env:PYTHONPATH   = "C:\m\MORVEX\app"
           $env:MORVEX_SHIM  = "C:\m\MORVEX\app"
+          $env:TRIPOSR_REPO = "C:\m\MORVEX\app\tsr"
           $env:TRIPOSR_DIR  = "C:\m\MORVEX\weights"
           $env:MORVEX_MODELS= "C:\m\MORVEX\weights"
           New-Item -ItemType Directory -Force -Path C:\m\out | Out-Null

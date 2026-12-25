@@ -7,7 +7,9 @@ import os, sys, time, types
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REPO = os.environ.get('TRIPOSR_REPO', '/tmp/mv/tsr_repo')
+REPO = os.environ.get('TRIPOSR_REPO') or os.path.join(HERE, 'tsr')
+if not os.path.isdir(REPO):
+    REPO = '/tmp/mv/tsr_repo'
 WEIGHTS_DIR = os.environ.get('TRIPOSR_DIR', '/tmp/mv/dl')
 MODELS = os.environ.get('MORVEX_MODELS', '/tmp/mv/dl')
 _MODEL = None
