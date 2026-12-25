@@ -33,6 +33,19 @@ A single image on a CPU cannot reproduce an object exactly. That is a ceiling of
 - About 2.5 GB disk for weights, 2 GB RAM minimum (tested on 1 CPU core / 2 GB).
 - Measured on 1 core / 2 GB: image prep 1.4 s, reconstruction 19.7 s (bf16), 256-resolution mesh extraction 30 s. Slower machines take proportionally longer.
 
+## Measured on this machine (1 CPU core, 2 GB RAM)
+
+Chair photo, full pipeline including texture:
+
+| setting | faces | silhouette IoU | colour RMSE | time |
+| --- | --- | --- | --- | --- |
+| 160 res | 39,544 | 0.852 | 0.0875 | 16 s |
+| 256 res | 102,752 | 0.845 | 0.0841 | 41 s |
+
+Higher resolution here did **not** raise the silhouette score; it added triangles and a smoother surface. That is the honest answer to "does more resolution mean more detail": mostly no.
+
+Before the axis fix in `torchmcubes_shim.py` the same chair scored IoU 0.471 / RMSE 0.189, because every mesh came out transposed. If you port this code, keep that shim's axis order.
+
 ## Model weights are NOT in this repo
 
 They are 2 GB of binaries, so they live outside git:
@@ -62,7 +75,9 @@ python stage.py mesh  mytag --mc 256 --texture 1024 --weights weights/model_bf16
 
 GUI: `python gui.py` (Tk window: choose photo, Convert, output folder opens).
 
-Environment variables: `TRIPOSR_REPO` (path to a TripoSR checkout), `TRIPOSR_DIR` / `MORVEX_MODELS` (weights folder), `MORVEX_SHIM` (a folder with a `torchmcubes.py` shim when the real one is not installed).
+Environment variables: `TRIPOSR_REPO` (path to a TripoSR checkout), `TRIPOSR_DIR` / `MORVEX_MODELS` (weights folder), `MORVEX_SHIM` (folder holding `torchmcubes.py`; copy `torchmcubes_shim.py` there when the real torchmcubes is not installed, which is the normal case because it has no PyPI wheel).
+
+xatlas is imported only when you ask for it (`texture.unwrap(..., method='xatlas')`); it segfaults on some CPU builds, so the default is the numpy cylindrical unwrap.
 
 ## Memory notes
 
