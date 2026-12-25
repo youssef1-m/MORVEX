@@ -35,12 +35,10 @@ def main():
                     help='folder with the OpenMVS executables (default: ../openmvs next to app/)')
     ap.add_argument('--dense', default='auto', choices=['auto', 'openmvs', 'sparse'],
                     help='multi-photo only: dense engine choice, reported in the result')
+    ap.add_argument('--quality', default='fast', choices=['fast', 'high'],
+                    help='fast = about 1-2 minutes; high = more detail, about 4-6 minutes')
     ap.add_argument('--poisson-depth', type=int, default=9,
                     help='multiview only: surface detail (8 fast, 10 fine)')
-    ap.add_argument('--provider', default='local', choices=['local', 'tripo'],
-                    help='local = offline CPU pipeline; tripo = online API, needs your key')
-    ap.add_argument('--tripo-model', default=None,
-                    help='tripo only: model version, default is the current flagship')
     args = ap.parse_args()
     from version import VERSION
     if args.version:
@@ -54,26 +52,6 @@ def main():
     import pipeline
 
     t0 = time.time()
-    if args.provider == 'tripo':
-        # The online path. Same inputs, same outputs, a different engine, and it costs
-        # money per model, so the result always says which engine made the file.
-        import tripo
-        photos = args.image.split(',')
-        try:
-            if args.multiview or len(photos) > 1:
-                res = tripo.generate_multiview(
-                    photos, args.outdir, model=args.tripo_model or tripo.DEFAULT_MODEL,
-                    log=print)
-            else:
-                res = tripo.generate_single(
-                    photos[0], args.outdir, model=args.tripo_model or tripo.DEFAULT_MODEL,
-                    log=print)
-        except tripo.TripoError as e:
-            print('ERROR ' + str(e))
-            sys.exit(2)
-        res['timings'] = {'total_s': round(time.time() - t0, 1)}
-        print('RESULT ' + json.dumps(res))
-        return
     if args.multiview or ',' in args.image:
         # several photos of one object: measured photogrammetry, not a guess
         import multiview
@@ -88,7 +66,6 @@ def main():
                                     poisson_depth=args.poisson_depth,
                                     openmvs_dir=ov, dense=args.dense)
         print('RESULT ' + json.dumps({'mode': 'multiview', 'views': res['views'],
-                                      'provider': 'local',
                                       'engine': res.get('engine'),
                                       'stl': res.get('stl'), 'obj': res.get('obj'),
                                       'ply': res.get('ply'),
@@ -96,9 +73,16 @@ def main():
         return
 
     timings = {}
+    quality = {'fast': {'mc': 256, 'texture': 1024, 'smooth': 1},
+               'high': {'mc': 384, 'texture': 2048, 'smooth': 2}}[args.quality]
+    if args.mc == 256 and args.quality == 'high':
+        args.mc = quality['mc']
+    if args.texture == 1024 and args.quality == 'high':
+        args.texture = quality['texture']
     res = pipeline.run(
         image_path=args.image, outdir=args.outdir, mc=args.mc,
         texture_res=args.texture, crop=not args.no_crop, do_texture=not args.no_texture,
+        smooth=quality['smooth'],
         seg_model=args.seg, weights=args.weights, low_ram=args.low_ram,
         size_mm=args.size_mm, timings=timings,
         crop_box=[float(v) for v in args.crop_box.split(',')] if args.crop_box else None)

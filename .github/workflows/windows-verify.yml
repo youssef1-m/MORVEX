@@ -137,22 +137,6 @@ jobs:
           Get-ChildItem C:\m\out\monstree -Recurse | Select-Object FullName,Length | Tee-Object -FilePath C:\m\multi.log -Append
           if (-not (Test-Path C:\m\out\monstree\openmvs)) { throw "OpenMVS dense stage did not run" }
 
-      - name: Provider unit tests (Tripo path, mocked network)
-        shell: pwsh
-        run: |
-          $env:PYTHONPATH = "C:\m\MORVEX\app"
-          C:\m\MORVEX\python\python.exe -m unittest discover -s C:\m\MORVEX\app\tests -v
-
-      - name: Tripo path fails cleanly with no key
-        shell: pwsh
-        run: |
-          $env:PYTHONPATH = "C:\m\MORVEX\app"
-          $env:MORVEX_CONFIG = "C:\m\nocfg\settings.json"
-          $out = C:\m\MORVEX\python\python.exe C:\m\MORVEX\app\worker.py C:\m\chair.png C:\m\out\tripo --provider tripo 2>&1 | Out-String
-          Write-Host $out
-          if ($out -notmatch 'No Tripo API key yet') { throw "expected a plain no-key message" }
-          if ($out -match 'Traceback') { throw "the no-key path printed a stack trace" }
-
       - name: GUI import path
         shell: pwsh
         run: |

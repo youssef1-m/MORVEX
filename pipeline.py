@@ -209,7 +209,7 @@ def apply_crop_box(rgb, alpha, box):
 
 def run(image_path, outdir, mc=256, texture_res=1024, crop=True, do_texture=True,
         seg_model='u2net', weights=None, low_ram=False, size_mm=100.0, timings=None,
-        project=True, name=None, smooth=0, dtype='bf16', crop_box=None):
+        project=True, name=None, smooth=2, dtype='bf16', crop_box=None, clean=True):
     import trimesh
     from PIL import Image
     import cutout, texture, render, metrics
@@ -257,12 +257,12 @@ def run(image_path, outdir, mc=256, texture_res=1024, crop=True, do_texture=True
 
     t = time.time()
     mesh = trimesh.Trimesh(vertices=pos, faces=faces, process=True, validate=True)
+    raw_faces = int(len(mesh.faces))
+    clean_stats = None
+    if clean:
+        import cleanup as _cleanup
+        mesh, clean_stats = _cleanup.clean(mesh, smooth=int(smooth), log=print)
     vcol = vertex_colors(model, scene[0], np.asarray(mesh.vertices))
-    if smooth:
-        try:
-            trimesh.smoothing.filter_taubin(mesh, iterations=int(smooth))
-        except Exception:
-            pass
     timings['color_s'] = round(time.time() - t, 1)
 
     # photo-projected colour for the front-facing part (sharper than triplane colour)
@@ -312,6 +312,8 @@ def run(image_path, outdir, mc=256, texture_res=1024, crop=True, do_texture=True
         'watertight': stats['watertight'], 'bbox_mm': [round(x * scale, 1) for x in mesh.extents],
         'mc': mc, 'seg': seg_model, 'crop': bool(crop),
         'peak_rss_mb': peak_rss_mb(),
+        'cleanup': clean_stats,
+        'raw_faces': raw_faces,
     })
     # preview + fidelity numbers against the input photo
     t = time.time()

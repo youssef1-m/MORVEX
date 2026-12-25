@@ -124,39 +124,11 @@ This is a different engine from the single-photo path, and it is chosen by how m
 - **Licence note:** OpenMVS is AGPL-3.0 and is run as a separate program. See THIRD_PARTY.md before redistributing.
 - **What it is not:** it is not a learned multi-view model. Checkpoints like Hunyuan3D-2mv, Pixal3D or TripoSG fuse views properly, but they are GPU-class and will not run on a school laptop. Shipping a heuristic and calling it inference would be dishonest, so the honest split is: one photo -> TripoSR (guesses the back), many photos -> photogrammetry (measures it).
 
-## Two providers: local, or Tripo (online, paid)
+## Fully local, free, no account
 
-MORVEX has two engines and you choose per conversion. The window has an `Engine` menu; from
-the command line it is `--provider local` (default) or `--provider tripo`.
-
-| | Local | Tripo |
-| --- | --- | --- |
-| Where it runs | this computer, offline | Tripo's servers |
-| Cost | free | about $0.30-$0.40 per model on H3.5, $0.20-$0.30 on H3.1 (their published prices; check tripo3d.ai) |
-| Speed | 1-2 minutes on a laptop CPU | 10-120 seconds per model, plus upload and download |
-| Quality | one photo: a plausible model with an invented back. Many photos: measured, but needs good coverage | clearly better surface and texture, and it can take up to four views (front, left, back, right) |
-| Your photos | never leave the machine | uploaded to Tripo for that task |
-| Key needed | none | your own Tripo API key |
-
-Setup for the online path:
-
-1. Get a key from your Tripo account. MORVEX does not create accounts and never asks for a password.
-2. Open `Tripo settings...` in the window and paste the key. It is saved in `config/settings.json`
-   next to the app, readable only by your user account, and shown back only as its last four characters.
-3. Pick `Engine: tripo`, choose a photo (or `Choose 4 views...` for front, left, back, right) and convert.
-
-What the app promises about your key: it is only ever sent in the `Authorization` header to
-`openapi.tripo3d.ai`. It is never printed, never logged, never written into any model file, and
-never committed to this repository. The model download uses the signed link Tripo returns and
-carries no key. If you want it gone, press `Remove key`.
-
-Every result says which engine made it: the `engine` field in the RESULT line, and a
-`engine.txt` next to the exported files (for example `Engine: Tripo H3.5 (online, paid per
-generation)` or `openmvs-dense` for the local multi-photo path).
-
-The honest failure modes, each a plain sentence instead of a stack trace: no key yet, no
-internet, key rejected, out of credits, task failed on their side with their reason, and a
-timeout that tells you the task id so nothing is lost.
+MORVEX runs entirely on your own computer. There is no API, no account, no key, no sign-up and
+nothing to pay. It works with the internet switched off, and your photos never leave the
+machine. The models it uses are already inside this folder.
 
 ## Symmetry prior (one photo, symmetric objects)
 
