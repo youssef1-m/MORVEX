@@ -75,8 +75,10 @@ def main():
         return
 
     timings = {}
+    # measured: a 2048 texture at mc256 changed colour error by nothing (0.0463 both ways);
+    # what High actually buys is geometry (219k vs 96k faces), so keep the atlas at 1024.
     quality = {'fast': {'mc': 256, 'texture': 1024, 'smooth': 1},
-               'high': {'mc': 384, 'texture': 2048, 'smooth': 2}}[args.quality]
+               'high': {'mc': 384, 'texture': 1024, 'smooth': 2}}[args.quality]
     if args.mc == 256 and args.quality == 'high':
         args.mc = quality['mc']
     if args.texture == 1024 and args.quality == 'high':
