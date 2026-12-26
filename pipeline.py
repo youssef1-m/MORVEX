@@ -221,7 +221,7 @@ def apply_crop_box(rgb, alpha, box):
 def run(image_path, outdir, mc=256, texture_res=1024, crop=True, do_texture=True,
         seg_model='u2net', weights=None, low_ram=False, size_mm=100.0, timings=None,
         project=True, name=None, smooth=2, dtype='bf16', crop_box=None, clean=True,
-        formats=None):
+        formats=None, carve=False):
     import trimesh
     from PIL import Image
     import cutout, texture, render, metrics
@@ -273,7 +273,16 @@ def run(image_path, outdir, mc=256, texture_res=1024, crop=True, do_texture=True
     clean_stats = None
     if clean:
         import cleanup as _cleanup
-        mesh, clean_stats = _cleanup.clean(mesh, smooth=int(smooth), log=print)
+        mesh, clean_stats = _cleanup.clean(mesh, smooth=0, log=print)
+        # Carving to the photo silhouette is available but off by default: measured on the
+        # astronaut photo it removed 100 of 96,512 faces and left the flaps, while breaking
+        # watertightness. It only helps when the artifact sticks out past the outline.
+        if carve:
+            mesh, carve_stats = _cleanup.carve_to_silhouette(mesh, alpha, log=print)
+            clean_stats.update(carve_stats)
+        if smooth:
+            mesh = _cleanup._smooth(mesh, iterations=int(smooth))
+        clean_stats['smooth_iterations'] = int(smooth)
     vcol = vertex_colors(model, scene[0], np.asarray(mesh.vertices))
     timings['color_s'] = round(time.time() - t, 1)
 

@@ -14,6 +14,7 @@ from tkinter import filedialog, messagebox
 from version import VERSION
 import preflight
 import exporters
+import hardware
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -128,6 +129,10 @@ class App:
                            relief='flat', bd=0, font=('Consolas', 9), padx=8, pady=6)
         self.log.pack(fill='both', expand=True, padx=18, pady=(6, 14))
 
+        try:
+            self.say(hardware.line())
+        except Exception:
+            pass
         root.after(200, self.drain)
 
     def _load_header(self, root):

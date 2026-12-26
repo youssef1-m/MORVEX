@@ -76,3 +76,51 @@ def clean(mesh, fill=True, islands=True, smooth=2, log=print):
         % (stats['islands_removed'], stats['holes_closed'], stats['smooth_iterations'],
            stats['faces_before'], stats['faces_after']))
     return mesh, stats
+
+
+def carve_to_silhouette(mesh, alpha, fov=40.0, dist=1.9, margin_px=2, log=print):
+    """Delete surface that projects outside the object in the photo.
+
+    This is the honest fix for flaps: geometry the camera could not have seen cannot be part of
+    the silhouette. Only faces turned towards the camera are judged, because a single photo says
+    nothing about the back of the object.
+    """
+    import numpy as np
+    try:
+        from scipy.ndimage import binary_dilation
+    except Exception:
+        binary_dilation = None
+    a = np.asarray(alpha, np.float64)
+    if a.ndim != 2 or a.max() <= 0:
+        return mesh, {'carved_faces': 0, 'note': 'no mask'}
+    mask = a > 0.5
+    if binary_dilation is not None and margin_px:
+        mask = binary_dilation(mask, iterations=int(margin_px))
+    h, w = mask.shape
+    cen = np.asarray(mesh.triangles_center, np.float64)
+    nrm = np.asarray(mesh.face_normals, np.float64)
+    depth = dist - cen[:, 0]
+    tan = np.tan(np.radians(fov) / 2.0)
+    u = 0.5 + 0.5 * (cen[:, 1] / np.maximum(depth, 1e-6)) / tan
+    v = 0.5 - 0.5 * (cen[:, 2] / np.maximum(depth, 1e-6)) / tan
+    inside_frame = (u >= 0) & (u <= 1) & (v >= 0) & (v <= 1) & (depth > 0)
+    xi = np.clip((u * (w - 1)).astype(int), 0, w - 1)
+    yi = np.clip((v * (h - 1)).astype(int), 0, h - 1)
+    in_mask = np.zeros(len(cen), bool)
+    in_mask[inside_frame] = mask[yi[inside_frame], xi[inside_frame]]
+    view = np.stack([dist - cen[:, 0], -cen[:, 1], -cen[:, 2]], 1)
+    facing = (nrm * view).sum(1) > 0
+    drop = facing & ~in_mask
+    if not drop.any():
+        log('carve: nothing outside the silhouette (%d faces checked)' % len(cen))
+        return mesh, {'carved_faces': 0, 'checked': int(len(cen))}
+    faces = np.asarray(mesh.faces)[~drop]
+    used = np.unique(faces)
+    remap = np.full(len(mesh.vertices), -1, dtype=np.int64)
+    remap[used] = np.arange(len(used))
+    import trimesh
+    carved = trimesh.Trimesh(vertices=np.asarray(mesh.vertices)[used], faces=remap[faces],
+                             process=False)
+    log('carve: removed %d of %d faces outside the photo silhouette'
+        % (int(drop.sum()), len(cen)))
+    return carved, {'carved_faces': int(drop.sum()), 'checked': int(len(cen))}

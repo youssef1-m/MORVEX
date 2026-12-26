@@ -81,6 +81,11 @@ def main():
         args.mc = quality['mc']
     if args.texture == 1024 and args.quality == 'high':
         args.texture = quality['texture']
+    try:
+        import hardware
+        print(hardware.line())
+    except Exception:
+        pass
     res = pipeline.run(
         image_path=args.image, outdir=args.outdir, mc=args.mc,
         texture_res=args.texture, crop=not args.no_crop, do_texture=not args.no_texture,
