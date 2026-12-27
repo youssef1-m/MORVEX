@@ -345,6 +345,14 @@ def run(image_path, outdir, mc=256, texture_res=1024, crop=True, do_texture=True
                       use_cols, size=512, azimuth=0, elevation=0)
     out['silhouette_iou'] = round(metrics.silhouette_agreement(r['mask'], alpha), 4)
     out['color_rmse'] = round(metrics.color_rmse(r['rgb'], cutout.composite_gray(rgb, alpha), r['mask']), 4)
+    # scale-invariant view of the same two numbers: both sides cropped to their own
+    # subject box, so a mesh printed slightly small or large is not scored as a shape error
+    try:
+        a_iou, a_rmse = metrics.aligned_compare(r['rgb'], r['mask'], cutout.composite_gray(rgb, alpha), alpha)
+        out['silhouette_iou_aligned'] = round(float(a_iou), 4)
+        out['color_rmse_aligned'] = round(float(a_rmse), 4)
+    except Exception:
+        pass
     prev = render.grid([render.render(np.asarray(mesh.vertices), np.asarray(mesh.faces), use_cols,
                                       size=320, azimuth=a, elevation=12)['rgb']
                         for a in (0, 90, 180, 270)], cols=4)

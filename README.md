@@ -8,11 +8,11 @@ MORVEX takes a single picture of an object, cuts it out, reconstructs it in 3D, 
 
 ![Chair result](assets/screenshot-chair.png)
 
-*Four views of an actual MORVEX result, rendered from the exported file. This is the chair example below: shape IoU 0.964, colour error 0.128.*
+*Four views of an actual MORVEX result, rendered from the exported file. This is the chair example below: shape IoU 0.956 aligned / 0.770 framed, colour error 0.141 aligned / 0.086 framed.*
 
 ## What it does
 
-- **Cutout and subject box.** Full U2Net removes the background. You can also drag a box around the object yourself, which is the reliable way to tell it *which* object you mean.
+- **Cutout and subject box.** Full U2Net removes the background, and since 2.6.0 the mask is cut down to the main object, so clutter around it is not rebuilt. Drag a box when the object you want is not the biggest thing in the photo.
 - **Reconstruction.** TripoSR (MIT) turns the single view into a triplane field, meshed with marching cubes evaluated in slabs so it fits in 2 GB of RAM.
 - **Colour that survives.** The model's own vertex colour is refined by projecting the photo onto the camera-facing surface, then baked into a real UV texture map inside the GLB. Not vertex colour only.
 - **Print output.** A watertight-ish mesh exported as STL at a chosen longest dimension (100 mm by default).
@@ -20,59 +20,55 @@ MORVEX takes a single picture of an object, cuts it out, reconstructs it in 3D, 
 
 ![Teapot result](assets/screenshot-teapot.png)
 
-*Teapot: shape IoU 0.972, colour error 0.077.*
+*Teapot: shape IoU 0.973 aligned / 0.591 framed, colour error 0.126 aligned / 0.024 framed.*
 
 ## What it cannot do (read before you judge it)
 
 One photo on a CPU cannot reproduce an object exactly. That is the method's ceiling, not a setting.
 
-- **More resolution is not more detail.** The same chair at 160 resolution scored 0.852 and at 256 scored 0.845 with 2.6x the triangles. Higher settings give a smoother surface, not new information.
+- **More resolution is not more detail.** On the astronaut, the Fast preset scored 0.880 shape IoU / 0.046 colour error and the High preset scored 0.878 / 0.041 with 2.3x the triangles. Higher settings give a smoother surface, not new information.
 - Faces, hair, joints, straps, text and engraving are not recovered. A figurine comes out as its silhouette with rough colour.
 - Glossy, transparent or very thin parts fail.
 - The unseen side is invented. The back of a model is a guess.
-- Automatic cropping picks the biggest object. On a cluttered desk that is often the monitor, not the thing you wanted. Draw a box.
+- The mask keeps the biggest object and drops the rest. If the thing you want is not the biggest, draw a box around it, or pass `--no-isolate` to keep everything in the frame.
 - Meshes usually close, but expect to repair in a slicer before printing.
 
 ![Astronaut with a drawn box](assets/screenshot-astronaut.png)
 
-*Astronaut figurine on a cluttered desk, with a box drawn around him: shape IoU 0.852, colour error 0.0425. Without the box the same pipeline modelled the keyboard behind him.*
+*Astronaut figurine on a cluttered desk, no box drawn: shape IoU 0.983 aligned / 0.877 framed, colour error 0.218 aligned / 0.044 framed. Before 2.6.0 the same photo modelled the keyboard and the desk instead of him.*
 
 ## Results on the fixed test set
 
-All numbers measured on one CPU core with 2 GB of RAM. Shape IoU and colour RMSE are aligned
-(both sides cropped to their subject) so framing cannot flatter a result; higher IoU is better,
-lower RMSE is better.
+Higher shape IoU is better, lower colour RMSE is better. Both are computed by the app on every
+run, so any photo you put through it gets the same two numbers.
 
-| test | engine | faces | shape IoU | colour RMSE | time |
-| --- | --- | --- | --- | --- | --- |
-| chair, automatic crop | TripoSR 256 | 88,728 | 0.961 | 0.152 | 40 s |
-| chair, drawn box + texture | TripoSR 256 | 102,752 | 0.964 | 0.128 | 41 s |
-| teapot, automatic crop | TripoSR 256 | 101,696 | 0.956 | 0.071 | 41 s |
-| teapot, drawn box + texture | TripoSR 256 | 88,808 | 0.972 | 0.077 | 44 s |
-| astronaut on a desk, automatic crop | TripoSR 256 | 96,424 | 0.984 * | 0.226 | 45 s |
-| astronaut on a desk, drawn box + texture | TripoSR 256 | 105,396 | 0.852 | 0.0425 | 45 s |
-| messy desk, automatic crop | TripoSR 256 | 104,188 | 0.568 * | 0.133 | 46 s |
-| Monstree, 41 photos, poses only | pycolmap SfM | - | - | - | 91 s (20.5 + 49.1 + 21.0) |
-| Monstree, sparse fallback | SfM points -> Poisson | 8,291 | n/a | n/a | +0.7 s |
-| Monstree, dense | OpenMVS | not run yet | - | - | - |
+| photo, automatic crop | engine | faces | shape IoU framed | shape IoU aligned | colour RMSE framed | colour RMSE aligned |
+| --- | --- | --- | --- | --- | --- | --- |
+| chair | TripoSR 256 | 87,780 | 0.770 | 0.956 | 0.086 | 0.141 |
+| teapot | TripoSR 256 | 89,164 | 0.591 | 0.973 | 0.024 | 0.126 |
+| astronaut on a cluttered desk | TripoSR 256 | 148,576 | 0.877 | 0.983 | 0.044 | 0.218 |
+| monitor on a cluttered desk | TripoSR 256 | 132,732 | 0.865 | 0.962 | 0.053 | 0.130 |
+| Monstree, 41 photos, poses only | pycolmap SfM | - | - | - | - | - |
+| Monstree, sparse fallback | SfM points -> Poisson | 8,291 | n/a | n/a | n/a | n/a |
+| Monstree, dense | OpenMVS | 547,790 in the object box | n/a | n/a | n/a | n/a |
 
-\* Those two rows scored against a whole-scene mask, so the number flatters them: the model
-that came out was the keyboard and the desk, not the subject. The pictures show the truth and
-the drawn-box row is the one that counts.
+Every row is a real run of this code, measured 27 December 2026 on MORVEX 2.6.1, mc 256, 1024
+texture, cleanup on, one CPU core.
 
-The Monstree rows use the public AliceVision `dataset_monstree` set (41 photos of a small toy,
-resized to 800 px). SfM succeeded and produced 1,114 measured 3D points; the sparse Poisson
-surface over those points is a coarse floor, not photogrammetry quality. The dense OpenMVS row
-is deliberately empty: that stage has never executed anywhere, because the Linux build needs
-GLIBC 2.38 and a Windows build cannot run on Linux. When it runs, its number goes in that row.
+**Framed** is the raw comparison: the mesh as printed, against the prepared photo.
+**Aligned** crops both sides to their own subject box before scoring, so a mesh that printed a
+little small or large is not counted as a shape error. Framed is the stricter number and it is
+the one to judge a print by; aligned is the fairer number for shape quality. Earlier versions of
+this table quoted only the aligned figure, which reads better than the framed one, so both are
+here now.
 
 ## Quickstart
 
 ### Windows 64-bit (the intended way)
 
-Download the zip from the latest release: **[Releases](https://github.com/youssef1-m/MORVEX/releases/latest)** - file `MORVEX_portable_win64.zip`, 1.08 GB.
+Download the zip from the latest release: **[Releases](https://github.com/youssef1-m/MORVEX/releases/latest)** - file `MORVEX_portable_win64.zip`, 1.63 GB.
 
-1. Unzip the whole `MORVEX` folder (about 1.69 GB unzipped). Do not install anything; there is no installer and no admin rights needed.
+1. Unzip the whole `MORVEX` folder (about 2.97 GB unzipped). Do not install anything; there is no installer and no admin rights needed.
 2. Double-click `MORVEX.bat`.
 3. Choose a photo, drag a box around the object, press **Convert**.
 4. Results land in `output\<photo name>\`: `.glb`, `.obj`, `.stl`, plus a preview.

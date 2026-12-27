@@ -2,6 +2,28 @@
 
 All notable changes to MORVEX. The version here always matches the VERSION file.
 
+## [2.6.1] - 2026-12-27
+
+### Changed
+- Every run now reports both scores: **framed** (raw, the mesh as printed against the photo) and
+  **aligned** (both sides cropped to their own subject box first). Earlier tables quoted only the
+  aligned figure, which reads better than the framed one; the README now shows both side by side.
+- README results table re-measured end to end on 2.6.1: chair 0.770 framed / 0.956 aligned,
+  teapot 0.591 / 0.973, astronaut on a desk 0.877 / 0.983, monitor on a desk 0.865 / 0.962.
+- README corrected where it had gone stale: the dense OpenMVS stage has now run (41 photos,
+  19,797 points, 547,790 faces kept inside the object box, 1502.7 s on a 2-core runner), the
+  zip is 1.63 GB and 2.97 GB unzipped, and the old "160 vs 256 resolution" sentence is replaced
+  by the measured Fast vs High comparison.
+
+## [2.6.0] - 2026-12-27
+
+### Changed
+- Subject mask is binarised at 0.5, closed, and cut down to the main object before
+  reconstruction. Clutter around the subject is no longer rebuilt as floating geometry.
+  Measured on the messy-desk photo: shape IoU 0.6596 -> 0.865 framed, colour RMSE 0.1555 ->
+  0.053. Clean photos unchanged (chair 0.7702 / 0.0861 before and after).
+- New `--no-isolate` flag keeps every object in the frame instead of only the main one.
+
 ## [1.8.5] - 2026-12-25
 
 ### Fixed
