@@ -2,6 +2,13 @@
 
 All notable changes to MORVEX. The version here always matches the VERSION file.
 
+## [2.6.2] - 2026-12-27
+
+### Added
+- The window has a **Keep every object in the photo** checkbox. Off by default: the biggest
+  object is cut out and the rest of the frame is dropped. Tick it when the photo has two things
+  you want, or when the thing you want is not the biggest; it passes `--no-isolate` to the worker.
+
 ## [2.6.1] - 2026-12-27
 
 ### Changed

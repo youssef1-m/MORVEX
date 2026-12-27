@@ -94,6 +94,17 @@ class App:
                            activebackground=BG, activeforeground=VIOLET_LIGHT,
                            highlightthickness=0, bd=0).pack(anchor='w')
 
+        # subject isolation
+        srow = tk.Frame(root, bg=BG)
+        srow.pack(fill='x', padx=18, pady=(8, 0))
+        self.keep_all = tk.BooleanVar(value=False)
+        tk.Checkbutton(srow, text='Keep every object in the photo',
+                       variable=self.keep_all, font=(FONT, 9), bg=BG, fg=TEXT,
+                       selectcolor=PANEL, activebackground=BG, activeforeground=VIOLET_LIGHT,
+                       highlightthickness=0, bd=0).pack(anchor='w')
+        tk.Label(srow, text='Off: only the biggest object is kept, the rest of the frame is dropped.',
+                 font=(FONT, 8), bg=BG, fg=MUTED).pack(anchor='w', pady=(2, 0))
+
         # formats
         frow = tk.Frame(root, bg=BG)
         frow.pack(fill='x', padx=18, pady=(10, 0))
@@ -270,6 +281,8 @@ class App:
                '--weights', self.weights_path()]
         if box:
             cmd += ['--crop-box', ','.join('%.4f' % v for v in box)]
+        if self.keep_all.get():
+            cmd += ['--no-isolate']
         self.say('engine: local (offline)   quality: %s   files: %s'
                  % (self.quality.get(), ', '.join(self.selected_formats())))
         threading.Thread(target=self.run, args=(cmd,), daemon=True).start()
