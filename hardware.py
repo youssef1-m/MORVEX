@@ -91,6 +91,35 @@ def cpu_flags():
             'source': 'flags'}
 
 
+def probe_dtype(quick=True):
+    """Which float type is actually faster on this CPU: bf16 or fp32.
+
+    A flag in /proc/cpuinfo is not available on Windows, and the instruction-set name
+    does not tell you the answer anyway. So measure it: a small bf16 matrix multiply
+    against the same in fp32. On a CPU without native bf16 the emulation shows up here.
+    """
+    try:
+        import time
+        import torch
+        a = torch.randn(768, 768)
+        b = torch.randn(768, 768)
+
+        def timed(dt):
+            x, y = a.to(dt), b.to(dt)
+            torch.mm(x, y)
+            t0 = time.time()
+            for _ in range(2 if quick else 6):
+                torch.mm(x, y)
+            return time.time() - t0
+
+        tb = timed(torch.bfloat16)
+        tf = timed(torch.float32)
+        return {'dtype': 'bf16' if tb <= tf else 'fp32',
+                'bf16_s': round(tb, 3), 'fp32_s': round(tf, 3)}
+    except Exception as e:
+        return {'dtype': 'bf16', 'error': str(e)[:120]}
+
+
 def suggested_preset():
     """What this machine can actually carry, so the defaults stop being a guess.
 

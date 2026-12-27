@@ -2,6 +2,15 @@
 
 All notable changes to MORVEX. The version here always matches the VERSION file.
 
+## [2.7.1] - 2026-12-27
+
+### Fixed
+- `--dtype auto` reported "native bf16: unknown" on Windows and fell back to bf16, which is
+  exactly the emulation cost the setting exists to avoid. The app now times a bf16 matrix
+  multiply against the same in fp32 and uses whichever is faster on that machine, printing both
+  numbers. On the machine here bf16 measured 0.004 s against fp32's 0.016 s; on a CPU without
+  native bf16 the order flips and the app picks fp32.
+
 ## [2.7.0] - 2026-12-27
 
 ### Changed (fitted to the machine the app actually runs on)

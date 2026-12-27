@@ -66,9 +66,16 @@ def main():
     except Exception:
         _flags, _preset, _ram = {}, {'quality': 'fast'}, 0
 
-    # bf16 is only free where the CPU has it in silicon; on older CPUs PyTorch emulates it
+    # bf16 is only free where the CPU has it in silicon; on older CPUs PyTorch emulates it.
+    # A flag file is not available on Windows, so time both and use the winner.
+    _probe = {}
     if args.dtype == 'auto':
-        args.dtype = 'fp32' if _flags.get('bf16_native') is False else 'bf16'
+        try:
+            import hardware
+            _probe = hardware.probe_dtype()
+        except Exception:
+            _probe = {}
+        args.dtype = _probe.get('dtype', 'bf16')
     # 32 GB of RAM is the difference between a 1600 px photo set and a 2200 px one
     if args.max_image_size <= 0:
         args.max_image_size = 2200 if _ram >= 16 else 1600
@@ -109,6 +116,9 @@ def main():
         print(hardware.line())
         print('suggested preset for this machine: %s (%s)'
               % (_preset.get('quality'), _preset.get('why')))
+        if _probe:
+            print('float type chosen by timing: %s (bf16 %ss vs fp32 %ss)'
+                  % (_probe.get('dtype'), _probe.get('bf16_s'), _probe.get('fp32_s')))
     except Exception:
         pass
     res = pipeline.run(
