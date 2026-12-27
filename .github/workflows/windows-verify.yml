@@ -8,6 +8,10 @@ on:
         description: 'Skip the slow single-photo step (only the multi-photo dense test)'
         type: boolean
         default: false
+      threads:
+        description: 'MORVEX_THREADS for the single-photo step (empty = the app decides)'
+        type: string
+        default: ''
   push:
     tags:
       - 'v*'
@@ -99,6 +103,7 @@ jobs:
           $env:TRIPOSR_REPO = "C:\m\MORVEX\app\tsr"
           $env:TRIPOSR_DIR  = "C:\m\MORVEX\weights"
           $env:MORVEX_MODELS= "C:\m\MORVEX\weights"
+          if ("${{ inputs.threads }}" -ne "") { $env:MORVEX_THREADS = "${{ inputs.threads }}" }
           New-Item -ItemType Directory -Force -Path C:\m\out | Out-Null
           # raw.githubusercontent.com returns 503 Backend.max_conn under load; a single
           # flaky fetch used to fail the whole run before any work started
