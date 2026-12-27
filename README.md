@@ -2,13 +2,51 @@
 
 # MORVEX
 
-**Turn one photo into a 3D model on your own computer, offline, no account, no upload.**
+**One photo in, a 3D model out. On your own computer, offline, free, no account, no GPU.**
 
-MORVEX takes a single picture of an object, cuts it out, reconstructs it in 3D, colours it from the photo, and writes a `.glb`, `.obj` and print-ready `.stl`. Everything runs on the CPU. Nothing leaves the machine.
+MORVEX takes a single picture of an object, cuts it out, reconstructs it in 3D, colours it from the
+photo, and writes `.stl`, `.glb`, `.obj`, `.ply`, `.3mf`, `.fbx` and a real `.blend`. Everything
+runs on the CPU. Nothing leaves the machine, and it works with the network unplugged.
 
-![Chair result](assets/screenshot-chair.png)
+![Chair turntable](assets/chair-turntable.gif)
 
-*Four views of an actual MORVEX result, rendered from the exported file. This is the chair example below: shape IoU 0.956 aligned / 0.770 framed, colour error 0.141 aligned / 0.086 framed.*
+*A chair this app built from one photo, rendered from the exported `.glb` and turned through 360
+degrees. Same mesh you would open in Blender.*
+
+| | |
+| --- | --- |
+| **Input** | one photo of one object |
+| **Output** | STL, GLB, OBJ, PLY, 3MF, FBX, `.blend` |
+| **Hardware** | any 64-bit Windows machine, CPU only, no GPU, no CUDA |
+| **Network** | none, ever: weights are inside the folder |
+| **Price** | free, MIT licence |
+| **Measured** | shape IoU and colour error printed by the app on every run |
+
+## See it work
+
+### One photo, nothing drawn by hand
+
+![Chair, step by step](assets/chair-compare.png)
+
+The photo goes in. U2Net cuts the object out. The model sees the cut-out on a neutral background.
+The last row is the exported mesh, rendered from four sides. The back of the chair is invented:
+the photo never showed it. That is the honest limit of every single-view method, including this
+one, and you can see it in the side view.
+
+Measured on this run: 87,780 faces, watertight, shape IoU 0.770 framed / 0.956 aligned, colour
+error 0.086 framed / 0.141 aligned. Both numbers are explained under [Results](#results-on-the-fixed-test-set).
+
+### The hard case: when the object is not the biggest thing in the frame
+
+![Astronaut in front of a wall](assets/astro-compare.png)
+
+This photo has a small astronaut standing in front of a wall of bricks. The app keeps the largest
+object, which here is the wall, so the wall is what it built. The numbers are high (0.877 framed /
+0.983 aligned) because both sides of the comparison agree on the wall: a good score is not the
+same thing as the right object. Draw a box around the astronaut and the same pipeline builds the
+astronaut instead. This is why the window asks you to draw a box, and why the crop box exists in
+the CLI.
+
 
 ## What it does
 
@@ -22,20 +60,19 @@ MORVEX takes a single picture of an object, cuts it out, reconstructs it in 3D, 
 
 *Teapot: shape IoU 0.973 aligned / 0.591 framed, colour error 0.126 aligned / 0.024 framed.*
 
+
 ## What it cannot do (read before you judge it)
 
 One photo on a CPU cannot reproduce an object exactly. That is the method's ceiling, not a setting.
 
-- **More resolution is not more detail.** On the astronaut, the Fast preset scored 0.880 shape IoU / 0.046 colour error and the High preset scored 0.878 / 0.041 with 2.3x the triangles. Higher settings give a smoother surface, not new information.
+- **More resolution is not more detail.** On the same photo, the Fast preset scored 0.880 shape IoU / 0.046 colour error and the High preset scored 0.878 / 0.041 with 2.3x the triangles. Texture 1024 versus 2048 changed nothing at all (0.8797 / 0.0463 both times). Higher settings give a smoother surface, not new information.
 - Faces, hair, joints, straps, text and engraving are not recovered. A figurine comes out as its silhouette with rough colour.
 - Glossy, transparent or very thin parts fail.
 - The unseen side is invented. The back of a model is a guess.
 - The mask keeps the biggest object and drops the rest. If the thing you want is not the biggest, draw a box around it, or pass `--no-isolate` to keep everything in the frame.
 - Meshes usually close, but expect to repair in a slicer before printing.
 
-![Astronaut with a drawn box](assets/screenshot-astronaut.png)
 
-*Astronaut figurine on a cluttered desk, no box drawn: shape IoU 0.983 aligned / 0.877 framed, colour error 0.218 aligned / 0.044 framed. Before 2.6.0 the same photo modelled the keyboard and the desk instead of him.*
 
 ## Results on the fixed test set
 
@@ -46,7 +83,7 @@ run, so any photo you put through it gets the same two numbers.
 | --- | --- | --- | --- | --- | --- | --- |
 | chair | TripoSR 256 | 87,780 | 0.770 | 0.956 | 0.086 | 0.141 |
 | teapot | TripoSR 256 | 89,164 | 0.591 | 0.973 | 0.024 | 0.126 |
-| astronaut on a cluttered desk | TripoSR 256 | 148,576 | 0.877 | 0.983 | 0.044 | 0.218 |
+| astronaut in front of a brick wall, no box (builds the wall) | TripoSR 256 | 148,576 | 0.877 | 0.983 | 0.044 | 0.218 |
 | monitor on a cluttered desk | TripoSR 256 | 132,732 | 0.865 | 0.962 | 0.053 | 0.130 |
 | Monstree, 41 photos, poses only | pycolmap SfM | - | - | - | - | - |
 | Monstree, sparse fallback | SfM points -> Poisson | 8,291 | n/a | n/a | n/a | n/a |
@@ -61,6 +98,25 @@ little small or large is not counted as a shape error. Framed is the stricter nu
 the one to judge a print by; aligned is the fairer number for shape quality. Earlier versions of
 this table quoted only the aligned figure, which reads better than the framed one, so both are
 here now.
+
+
+## Requirements
+
+Measured, not guessed:
+
+- **64-bit Windows 10 or 11.** Linux and macOS run from source. There is no 32-bit build, because
+  PyTorch has no 32-bit Windows wheels.
+- **A CPU. Any CPU.** No GPU, no CUDA, no drivers to install. The Windows verification run used a
+  2-core runner with no graphics device at all.
+- **RAM:** 2 GB is the floor for the fast preset; 8 GB runs everything measured here; 16 GB or more
+  raises the multi-photo limits automatically (2200 px photos and Poisson depth 10 instead of
+  1600 px and 9). Peak memory measured on a fast single-photo conversion: 1.75 to 1.79 GB.
+- **Disk:** 2.97 GB unzipped (the zip is 1.63 GB), plus room for the models you make.
+- **Time on one CPU core:** about 45 s for the fast preset on a 2-core runner, about two minutes
+  for a 256-resolution mesh with a 1024 texture on one core. The High preset takes longer and buys
+  a smoother surface, not more detail: measured 0.8797 to 0.8778 shape IoU for 2.3x the triangles.
+- **No internet after the download.** The weights ship inside the folder.
+
 
 ## Quickstart
 
@@ -100,31 +156,12 @@ python worker.py photo.jpg out_dir --mc 256 --texture 1024 --weights weights/mod
 
 `--crop-box` is `x0,y0,x1,y1` as fractions of the image. Omit it to let the automatic cutout decide.
 
+
 ## The .exe question, honestly
 
 - **Now:** a portable folder you unzip and run. No installer, no admin, no Python on the machine, weights included.
 - **A single .exe:** `build_exe.bat` builds one with PyInstaller on any Windows machine, no admin needed if it writes into your user folder. It cannot be produced on a Linux build machine, which is why it is a script and not a shipped file yet.
 
-## Several photos of one object (multi-photo mode)
-
-```
-python worker.py photo1.jpg,photo2.jpg,photo3.jpg out_dir --multiview
-```
-
-This is a different engine from the single-photo path, and it is chosen by how many photos you give it.
-
-- **What it is:** real photogrammetry. pycolmap (COLMAP) recovers camera poses and a sparse point cloud; OpenMVS then does the dense reconstruction (`DensifyPointCloud`, `ReconstructMesh`, `TextureMesh`). If OpenMVS is missing or fails, the app falls back to a Poisson surface over the measured sparse points and says so in the output - it never silently pretends the coarse result is dense.
-- **What it needs:** 20-30 overlapping photos walking around the object, even light, no motion blur, no mirror or transparent surfaces. With 3-4 photos it will not fuse, and the app says so instead of returning a blob.
-- **What it costs:** minutes, not seconds - SfM plus PatchMatch on a laptop CPU.
-- **In the portable build:** the release folder carries the OpenMVS binaries in `openmvs/` and pycolmap plus Open3D inside the bundled Python, so multi-photo works with nothing to install and no internet.
-- **Licence note:** OpenMVS is AGPL-3.0 and is run as a separate program. See THIRD_PARTY.md before redistributing.
-- **What it is not:** it is not a learned multi-view model. Checkpoints like Hunyuan3D-2mv, Pixal3D or TripoSG fuse views properly, but they are GPU-class and will not run on a school laptop. Shipping a heuristic and calling it inference would be dishonest, so the honest split is: one photo -> TripoSR (guesses the back), many photos -> photogrammetry (measures it).
-
-## Fully local, free, no account
-
-MORVEX runs entirely on your own computer. There is no API, no account, no key, no sign-up and
-nothing to pay. It works with the internet switched off, and your photos never leave the
-machine. The models it uses are already inside this folder.
 
 ## The files it writes
 
@@ -149,17 +186,36 @@ folder. That costs about 615 MB of the folder size and is why the portable zip i
 of 1.3 GB. If bpy ever fails to import on a machine, those two formats are skipped with a plain
 message and everything else still works.
 
+
+## Several photos of one object (multi-photo mode)
+
+```
+python worker.py photo1.jpg,photo2.jpg,photo3.jpg out_dir --multiview
+```
+
+This is a different engine from the single-photo path, and it is chosen by how many photos you give it.
+
+- **What it is:** real photogrammetry. pycolmap (COLMAP) recovers camera poses and a sparse point cloud; OpenMVS then does the dense reconstruction (`DensifyPointCloud`, `ReconstructMesh`, `TextureMesh`). If OpenMVS is missing or fails, the app falls back to a Poisson surface over the measured sparse points and says so in the output - it never silently pretends the coarse result is dense.
+- **What it needs:** 20-30 overlapping photos walking around the object, even light, no motion blur, no mirror or transparent surfaces. With 3-4 photos it will not fuse, and the app says so instead of returning a blob.
+- **What it costs:** minutes, not seconds - SfM plus PatchMatch on a laptop CPU.
+- **In the portable build:** the release folder carries the OpenMVS binaries in `openmvs/` and pycolmap plus Open3D inside the bundled Python, so multi-photo works with nothing to install and no internet.
+- **Licence note:** OpenMVS is AGPL-3.0 and is run as a separate program. See THIRD_PARTY.md before redistributing.
+- **What it is not:** it is not a learned multi-view model. Checkpoints like Hunyuan3D-2mv, Pixal3D or TripoSG fuse views properly, but they are GPU-class and will not run on a school laptop. Shipping a heuristic and calling it inference would be dishonest, so the honest split is: one photo -> TripoSR (guesses the back), many photos -> photogrammetry (measures it).
+
+
+## Fully local, free, no account
+
+MORVEX runs entirely on your own computer. There is no API, no account, no key, no sign-up and
+nothing to pay. It works with the internet switched off, and your photos never leave the
+machine. The models it uses are already inside this folder.
+
+
 ## Symmetry prior (one photo, symmetric objects)
 
 `--symmetry auto|on|off` (default `auto`). When the photo's silhouette is left-right symmetric enough (score >= 0.90), the visible half is mirrored across the view plane and welded with a smoothed seam, instead of trusting the network's invented back. On an asymmetric object (a teapot with a side handle) the gate keeps it off. This is a prior, not inference: it assumes the object is symmetric, which is right for figurines and wrong for most real things.
 
 Current state, honestly: the mirrored result still has a flat back, because slicing the visible half leaves a cap plane that mirroring turns into a wall. It is behind a flag and off by default for photos that are not clearly symmetric (score below 0.90). Treat it as experimental.
 
-## Requirements
-
-- 64-bit Windows (or Linux/macOS from source), 2 GB RAM minimum, 4 GB comfortable.
-- About 2.5 GB of disk with the weights.
-- No GPU. Measured on 1 CPU core: reconstruction about 20 s, a 256-resolution mesh about 25 s, whole job about 45 s.
 
 ## Architecture
 
@@ -183,6 +239,7 @@ Design notes worth knowing if you touch the code:
 - `torchmcubes_shim.py` replaces torchmcubes (no PyPI wheel) with scikit-image. Its axis order matters: get it wrong and every mesh comes out transposed.
 - xatlas is optional and off by default; it segfaults on some CPU builds.
 
+
 ## Troubleshooting
 
 - **"weights missing"** - the app refuses to download silently. Put `model_bf16.ckpt`, `u2net.onnx`, `config.yaml` and `dino/config.json` in the `weights` folder next to the app.
@@ -190,6 +247,7 @@ Design notes worth knowing if you touch the code:
 - **It came out blobby** - the photo is too detailed, too glossy, or the object is too small in frame. Move closer, fill the frame, use matte subjects.
 - **Out of memory** - use `--mc 160` and close other programs. The stage runner (`stage.py recon` then `stage.py mesh`) keeps peak memory lower.
 - **Crash inside the texture step** - pass `--texture 0` for vertex colour only.
+
 
 ## Licence
 
