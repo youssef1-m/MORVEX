@@ -2,6 +2,20 @@
 
 All notable changes to MORVEX. The version here always matches the VERSION file.
 
+## [2.7.4] - 2026-12-27
+
+### Added
+- The machine line reports the CPU model. Two verification runs with the same core count and the
+  same RAM have measured 80x apart on the reconstruct step, so cores and RAM do not identify the
+  machine class; the processor does.
+
+### Measured, and it settles the thread question
+- Same release asset, same day, same 4-core / 16 GB runner class: default threads (4) took
+  12.5 s in the reconstruct step and a whole job of 45.3 s; `MORVEX_THREADS=1` took 25.4 s and
+  55.6 s. So the default thread count is correct and one thread is slower. The 961-965 s runs are
+  not explained by threads and not by float type; the next run will carry the CPU model and that
+  is the remaining variable.
+
 ## [2.7.3] - 2026-12-27
 
 ### Added

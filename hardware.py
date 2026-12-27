@@ -140,10 +140,30 @@ def suggested_preset():
             'why': '%.0f GB RAM: stay at the fast preset' % ram}
 
 
+def cpu_name():
+    """The processor's own name string. Cores and RAM do not identify a machine class; the CPU
+    model does, and two CI runs with identical core and RAM counts have measured 80x apart."""
+    try:
+        if os.name == 'nt':
+            out = subprocess.run(['powershell', '-NoProfile', '-Command',
+                                  '(Get-CimInstance Win32_Processor).Name'],
+                                 capture_output=True, text=True, timeout=20).stdout
+            name = ' '.join((out or '').split())
+            if name:
+                return name[:60]
+        with open('/proc/cpuinfo') as f:
+            for line in f:
+                if line.startswith('model name'):
+                    return line.split(':', 1)[1].strip()[:60]
+    except Exception:
+        pass
+    return platform.processor() or platform.machine()
+
+
 def summary():
     info = {
         'os': platform.platform(terse=True),
-        'cpu': platform.processor() or platform.machine(),
+        'cpu': cpu_name(),
         'cores': os.cpu_count(),
         'ram_gb': _total_ram_gb(),
         'gpus': gpu_names(),
@@ -160,7 +180,8 @@ def line(info=None):
     flags = i.get('flags') or {}
     bf16 = flags.get('bf16_native')
     bf16_txt = 'yes' if bf16 else ('no' if bf16 is False else 'unknown')
-    return ('this machine: %s, %s cores, %s GB RAM, graphics: %s, CUDA usable: %s, '
+    return ('this machine: %s, %s, %s cores, %s GB RAM, graphics: %s, CUDA usable: %s, '
             'native bf16: %s, threads: %s'
-            % (i['os'], i['cores'], i['ram_gb'], gpu, 'yes' if i['cuda'] else 'no', bf16_txt,
+            % (i['os'], i.get('cpu', '?'), i['cores'], i['ram_gb'], gpu,
+               'yes' if i['cuda'] else 'no', bf16_txt,
                os.environ.get('MORVEX_THREADS') or (i['cores'] or 1)))
