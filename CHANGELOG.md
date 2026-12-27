@@ -2,6 +2,14 @@
 
 All notable changes to MORVEX. The version here always matches the VERSION file.
 
+## [2.6.3] - 2026-12-27
+
+### Fixed (found by looking at the window screenshot from the 2.6.2 run)
+- The log line wrapped in the middle of a word ("CUDA u / sable: no"), because the Tk text widget
+  defaulted to character wrapping. It wraps on words now.
+- The window was 600x700 and the two new rows pushed the log area off the bottom edge. The window
+  is 620x730 and the log is four lines instead of seven, so the machine line is fully visible.
+
 ## [2.6.2] - 2026-12-27
 
 ### Added

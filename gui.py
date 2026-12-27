@@ -58,7 +58,7 @@ class App:
         root.configure(bg=BG)
         self.set_icon(root)
         _dark_title_bar(root)
-        root.geometry('600x700')
+        root.geometry('620x730')
         root.minsize(560, 640)
 
         self.header_img = self._load_header(root)
@@ -136,7 +136,8 @@ class App:
         self.status = tk.Label(root, text='Ready.', font=(FONT, 9), bg=BG, fg=MUTED)
         self.status.pack()
 
-        self.log = tk.Text(root, height=7, bg=PANEL, fg=TEXT, insertbackground=VIOLET_LIGHT,
+        self.log = tk.Text(root, height=4, wrap='word', bg=PANEL, fg=TEXT,
+                           insertbackground=VIOLET_LIGHT,
                            relief='flat', bd=0, font=('Consolas', 9), padx=8, pady=6)
         self.log.pack(fill='both', expand=True, padx=18, pady=(6, 14))
 
