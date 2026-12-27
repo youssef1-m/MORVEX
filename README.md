@@ -189,19 +189,50 @@ message and everything else still works.
 
 ## Several photos of one object (multi-photo mode)
 
+![One photo against 41 photos](assets/multi-vs-single.png)
+
+Same subject, same app, same machine. Top row: one photo through the single-photo path, 116,782
+faces, watertight, and useless as a copy of a textured surface. Bottom row: the same subject from
+41 photos through the dense path, 546,380 faces, with the bark, the knots and the dark hollow
+measured rather than invented. That is what "more detail" looks like when it is real, and it is
+why the multi-photo path exists.
+
+### How to shoot it
+
+- **20 to 60 photos**, walking around the object. Fewer than 20 usually will not fuse and the app
+  says so instead of returning a blob.
+- **Overlap about 70%.** Every point on the object should be in at least three photos.
+- **Fill the frame** and keep the whole object in every shot. Do not zoom between photos.
+- **Even light, no flash, no motion blur.** Overcast daylight is ideal. Matte objects work; glass,
+  mirrors and shiny plastic do not.
+- **A static subject and a plain background.** Anything that moves between photos becomes ghost
+  geometry.
+- **Two passes are better than one:** a ring at eye level, then a ring higher up looking down.
+
+Then select all the photos in the window at once. The app switches to the multi-photo path by
+itself when it is given more than one file.
+
+### What it produces, and what to expect
+
+- **A measured surface, not a guess.** Camera poses come from pycolmap (COLMAP); the dense mesh
+  from OpenMVS. Nothing is hallucinated.
+- **An open shell, usually.** Photogrammetry reconstructs the surface the photos actually saw, so
+  the result is normally **not watertight**. Every multi-photo run now ends with a plain verdict
+  line that says how many faces, how many pieces, and whether it is a closed solid or a surface
+  that needs repair in a slicer. It no longer calls an open shell a success.
+- **Minutes, not seconds.** 41 photos at 800 px took 1,677 s on a 2-core Windows runner. His
+  32 GB machine raises the photo resolution to 2200 px and the Poisson depth to 10 automatically,
+  which costs time and buys surface detail.
+- **What it is not:** a learned multi-view model. Checkpoints like Hunyuan3D-2mv or TripoSG fuse
+  views properly, but they need a CUDA GPU with several gigabytes of memory. Shipping a heuristic
+  and calling it inference would be dishonest, so the split is honest: one photo -> TripoSR
+  (guesses the back), many photos -> photogrammetry (measures it).
+
+CLI equivalent:
+
 ```
 python worker.py photo1.jpg,photo2.jpg,photo3.jpg out_dir --multiview
 ```
-
-This is a different engine from the single-photo path, and it is chosen by how many photos you give it.
-
-- **What it is:** real photogrammetry. pycolmap (COLMAP) recovers camera poses and a sparse point cloud; OpenMVS then does the dense reconstruction (`DensifyPointCloud`, `ReconstructMesh`, `TextureMesh`). If OpenMVS is missing or fails, the app falls back to a Poisson surface over the measured sparse points and says so in the output - it never silently pretends the coarse result is dense.
-- **What it needs:** 20-30 overlapping photos walking around the object, even light, no motion blur, no mirror or transparent surfaces. With 3-4 photos it will not fuse, and the app says so instead of returning a blob.
-- **What it costs:** minutes, not seconds - SfM plus PatchMatch on a laptop CPU.
-- **In the portable build:** the release folder carries the OpenMVS binaries in `openmvs/` and pycolmap plus Open3D inside the bundled Python, so multi-photo works with nothing to install and no internet.
-- **Licence note:** OpenMVS is AGPL-3.0 and is run as a separate program. See THIRD_PARTY.md before redistributing.
-- **What it is not:** it is not a learned multi-view model. Checkpoints like Hunyuan3D-2mv, Pixal3D or TripoSG fuse views properly, but they are GPU-class and will not run on a school laptop. Shipping a heuristic and calling it inference would be dishonest, so the honest split is: one photo -> TripoSR (guesses the back), many photos -> photogrammetry (measures it).
-
 
 ## Fully local, free, no account
 

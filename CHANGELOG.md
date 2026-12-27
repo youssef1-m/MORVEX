@@ -2,6 +2,25 @@
 
 All notable changes to MORVEX. The version here always matches the VERSION file.
 
+## [2.8.0] - 2026-12-27
+
+### Multi-photo becomes something a person can use
+- The window accepts several photos at once and switches to the multi-photo path by itself. Before
+  this, the only way in was a comma-separated command line.
+- Every multi-photo run ends with a verdict line in plain words: how many faces, how many pieces,
+  and whether it is a closed solid or an open surface that needs repair before printing.
+  Photogrammetry usually returns an open shell, and calling that "success" without saying so was
+  the real gap.
+- README gains a shooting guide (how many photos, how much overlap, light, subject, two rings) and
+  an honest comparison against a single photo: the same subject gave 116,782 faces and a watertight
+  blob from one photo, and 546,380 faces of measured bark and knots from 41 photos.
+- The machine line reports the CPU model, since two machines with identical core and RAM counts
+  measured 80x apart.
+
+### Note on the dense path
+It works. I said otherwise earlier today because I rendered an untextured mesh at the wrong scale
+and judged a photogrammetry shell by its grey silhouette. The mesh was fine; the check was not.
+
 ## [2.7.4] - 2026-12-27
 
 ### Added

@@ -51,6 +51,7 @@ class App:
     def __init__(self, root):
         self.root = root
         self.path = None
+        self.paths = []
         self.q = queue.Queue()
         self.outdir = None
         self.fmt_vars = {}
@@ -190,12 +191,23 @@ class App:
         self.btn.config(bg=BUTTON_ON if on else BUTTON_OFF, fg='#FFFFFF')
 
     def choose(self):
-        p = filedialog.askopenfilename(filetypes=[('Images', '*.jpg *.jpeg *.png *.webp *.bmp')])
-        if p:
-            self.path = p
-            self.lbl.config(text=os.path.basename(p))
-            self._set_convert_enabled(True)
-            self.status.config(text='Ready: ' + os.path.basename(p))
+        picked = filedialog.askopenfilenames(
+            filetypes=[('Images', '*.jpg *.jpeg *.png *.webp *.bmp')])
+        if not picked:
+            return
+        self.paths = list(picked)
+        self.path = self.paths[0]
+        if len(self.paths) == 1:
+            self.lbl.config(text=os.path.basename(self.path))
+            self.status.config(text='Ready: ' + os.path.basename(self.path))
+        else:
+            self.lbl.config(text='%d photos (multi-photo)' % len(self.paths))
+            self.status.config(text='%d photos: photogrammetry, not the one-photo guess'
+                                    % len(self.paths))
+            self.say('%d photos selected. Multi-photo measures the surface instead of inventing '
+                     'it, and it wants 20-60 overlapping photos walking around the object.'
+                     % len(self.paths))
+        self._set_convert_enabled(True)
 
     def say(self, msg):
         self.log.insert('end', msg + '\n')
@@ -276,15 +288,19 @@ class App:
     def convert(self):
         if not self.path:
             return
-        box = self.pick_box(self.path)
+        multi = len(self.paths) > 1
+        box = None if multi else self.pick_box(self.path)
         self._set_convert_enabled(False)
         self.status.config(text='Working...')
         name = os.path.splitext(os.path.basename(self.path))[0]
         self.outdir = os.path.join(HERE, 'output', name)
-        cmd = [sys.executable, os.path.join(HERE, 'worker.py'), self.path, self.outdir,
+        target = ','.join(self.paths) if multi else self.path
+        cmd = [sys.executable, os.path.join(HERE, 'worker.py'), target, self.outdir,
                '--quality', self.quality.get(),
                '--formats', ','.join(self.selected_formats()),
                '--weights', self.weights_path()]
+        if multi:
+            cmd += ['--multiview']
         if box:
             cmd += ['--crop-box', ','.join('%.4f' % v for v in box)]
         if self.keep_all.get():

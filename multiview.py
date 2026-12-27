@@ -278,6 +278,39 @@ def poisson_mesh(ply, out_stl, depth=9, density_trim=0.02, log=print):
     return out_stl
 
 
+
+def mesh_report(path, log=print):
+    """What actually came out of a multi-photo run, in words a person can act on.
+
+    Photogrammetry reconstructs the surface it can see, so the result is usually an open
+    shell: excellent for a scan, not printable without repair. Saying that plainly is more
+    useful than reporting "success".
+    """
+    import trimesh
+    out = {}
+    try:
+        m = trimesh.load(path, force='mesh', process=False)
+        faces = int(len(m.faces))
+        watertight = bool(m.is_watertight)
+        comps = len(m.split(only_watertight=False))
+        out = {'faces': faces, 'watertight': watertight, 'components': comps,
+               'bbox_mm': [round(float(x), 1) for x in m.extents]}
+        if faces == 0:
+            out['verdict'] = ('nothing was reconstructed: the photos did not agree on a surface. '
+                              'Try more overlap and a matte object.')
+        elif watertight:
+            out['verdict'] = ('a closed solid: %d faces, watertight, ready to slice.' % faces)
+        else:
+            out['verdict'] = ('an open surface: %d faces in %d piece(s), not watertight. This is '
+                              'what photogrammetry of a visible surface gives you; repair it in a '
+                              'slicer before printing, or add photos of the sides you cannot see.'
+                              % (faces, comps))
+    except Exception as e:
+        out = {'verdict': 'could not read the result mesh: %s' % str(e)[:120]}
+    log('multi-photo result: ' + out.get('verdict', ''))
+    return out
+
+
 def reconstruct(images, outdir, max_image_size=1600, poisson_depth=9, log=print,
                 openmvs_dir=None, dense='auto'):
     """Several photos of one object -> one mesh.
@@ -300,6 +333,7 @@ def reconstruct(images, outdir, max_image_size=1600, poisson_depth=9, log=print,
                             sparse_model=sparse)
             if r.get('obj') and os.path.exists(r['obj']):
                 out.update({'engine': 'openmvs-dense', 'obj': r['obj']})
+                out.update(mesh_report(r['obj'], log=log))
                 return out
             raise RuntimeError('OpenMVS produced no OBJ')
         except Exception as e:
@@ -322,4 +356,6 @@ def reconstruct(images, outdir, max_image_size=1600, poisson_depth=9, log=print,
     stl = poisson_mesh(ply, os.path.join(outdir, 'multiview_sparse.ply'),
                        depth=poisson_depth, log=log)
     out.update({'engine': 'poisson-sparse', 'stl': stl, 'ply': ply})
+    out.update(mesh_report(stl, log=log))
+    out['verdict'] = ('coarse fallback, not photogrammetry: ' + out.get('verdict', ''))
     return out

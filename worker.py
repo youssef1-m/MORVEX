@@ -96,6 +96,11 @@ def main():
                                       'engine': res.get('engine'),
                                       'stl': res.get('stl'), 'obj': res.get('obj'),
                                       'ply': res.get('ply'),
+                                      'faces': res.get('faces'),
+                                      'watertight': res.get('watertight'),
+                                      'components': res.get('components'),
+                                      'bbox_mm': res.get('bbox_mm'),
+                                      'verdict': res.get('verdict'),
                                       'timings': {'total_s': round(time.time() - t0, 1)}}))
         return
 
