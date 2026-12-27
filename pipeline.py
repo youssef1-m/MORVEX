@@ -56,7 +56,15 @@ def load_model(device='cpu', weights=None, dtype='bf16'):
     if REPO not in sys.path:
         sys.path.insert(0, REPO)
     import torch
-    torch.set_num_threads(max(1, os.cpu_count() or 1))
+    # Threads: default to the core count, but allow an override. On shared CI vCPUs a high
+    # thread count has measured catastrophically slower (same code, 11.7 s on a 2-core runner
+    # against 961 s on a 4-core one), so MORVEX_THREADS=1 is the first thing to try there.
+    _th = os.environ.get('MORVEX_THREADS')
+    try:
+        _n = int(_th) if _th else max(1, os.cpu_count() or 1)
+    except Exception:
+        _n = max(1, os.cpu_count() or 1)
+    torch.set_num_threads(max(1, _n))
     torch.set_grad_enabled(False)
     from tsr.system import TSR
     from omegaconf import OmegaConf

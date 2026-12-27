@@ -2,14 +2,27 @@
 
 All notable changes to MORVEX. The version here always matches the VERSION file.
 
+## [2.7.3] - 2026-12-27
+
+### Added
+- `MORVEX_THREADS` sets the torch thread count, and the machine line now prints the value in use.
+  Reason: the identical code measured a 11.7 s reconstruct step on a 2-core CI runner and 961-965 s
+  on a 4-core one, twice, in two different float types. That is not a dtype effect and it is not a
+  core-count effect; it is what shared vCPUs do to a multi-threaded BLAS. `MORVEX_THREADS=1` is the
+  first thing to try on a machine that looks inexplicably slow, and the app now says which value it
+  used so the next report is diagnosable.
+
 ## [2.7.2] - 2026-12-27
 
 ### Reverted, with the measurement that forced it
-- 2.7.1 chose the float type by timing a 768x768 matrix multiply. On the Windows runner that
-  probe picked fp32, and the real work got **82x slower**: the reconstruct step took 961.5 s in
-  fp32 against 11.7 s in bf16 on the same runner. A big matmul is not this workload (the encoder
-  is convolution-heavy and memory-bound), so the probe was measuring the wrong thing. bf16 is the
-  default again everywhere, and `--dtype fp32` stays as an escape hatch.
+- 2.7.1 chose the float type by timing a 768x768 matrix multiply. That probe measures a different
+  workload from this one (the encoder is convolution-heavy and memory-bound), so the choice it
+  made was not evidence-based. bf16 is the default again everywhere, because bf16 is the only
+  float type measured fast here; `--dtype fp32` stays as an escape hatch. Correction to what this
+  entry said when it was written: the 961 s run that prompted the revert was on a 4-core CI runner
+  and the 11.7 s run on a 2-core one, and 2.7.2's own verification then measured 965 s with bf16 on
+  the same 4-core class, so the slowdown was the runner, not the float type. The dtype probe is
+  still gone, because it never measured the real workload.
 - The window no longer preselects High on big-RAM machines. Measured, High is 0.8797 -> 0.8778
   shape IoU for 2.3x the triangles, and on the 16 GB runner it turned a 44 s job into a 1004 s
   job for no gain. Fast is the default on every machine now, and the suggestion line says why.

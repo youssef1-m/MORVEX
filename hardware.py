@@ -161,5 +161,6 @@ def line(info=None):
     bf16 = flags.get('bf16_native')
     bf16_txt = 'yes' if bf16 else ('no' if bf16 is False else 'unknown')
     return ('this machine: %s, %s cores, %s GB RAM, graphics: %s, CUDA usable: %s, '
-            'native bf16: %s'
-            % (i['os'], i['cores'], i['ram_gb'], gpu, 'yes' if i['cuda'] else 'no', bf16_txt))
+            'native bf16: %s, threads: %s'
+            % (i['os'], i['cores'], i['ram_gb'], gpu, 'yes' if i['cuda'] else 'no', bf16_txt,
+               os.environ.get('MORVEX_THREADS') or (i['cores'] or 1)))
