@@ -17,3 +17,5 @@ output/
 *.stl
 *.png
 !docs/*.png
+!assets/*.png
+!assets/*.gif
