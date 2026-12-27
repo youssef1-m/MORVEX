@@ -29,20 +29,22 @@ def main():
                     help='treat the positional args as several photos of one object')
     ap.add_argument('--crop-box', default=None,
                     help='x0,y0,x1,y1 as 0-1 fractions: the object the user picked')
-    ap.add_argument('--max-image-size', type=int, default=1600,
-                    help='multiview only: downsample photos before SfM')
+    ap.add_argument('--max-image-size', type=int, default=0,
+                    help='multiview only: downsample photos before SfM (0 = pick from the RAM)')
     ap.add_argument('--openmvs-dir', default=None,
                     help='folder with the OpenMVS executables (default: ../openmvs next to app/)')
     ap.add_argument('--dense', default='auto', choices=['auto', 'openmvs', 'sparse'],
                     help='multi-photo only: dense engine choice, reported in the result')
     ap.add_argument('--formats', default='stl,glb,blend',
                     help='files to write: stl,glb,obj,ply,fbx,3mf,blend (comma separated)')
+    ap.add_argument('--dtype', default='auto', choices=['auto', 'bf16', 'fp32'],
+                    help='auto: bf16 only where the CPU has it natively, else fp32')
     ap.add_argument('--no-isolate', action='store_true',
                     help='keep every object the photo contains instead of only the main one')
     ap.add_argument('--quality', default='fast', choices=['fast', 'high'],
                     help='fast = about 1-2 minutes; high = more detail, about 4-6 minutes')
-    ap.add_argument('--poisson-depth', type=int, default=9,
-                    help='multiview only: surface detail (8 fast, 10 fine)')
+    ap.add_argument('--poisson-depth', type=int, default=0,
+                    help='multiview only: surface detail (8 fast, 10 fine, 0 = pick from the RAM)')
     args = ap.parse_args()
     from version import VERSION
     if args.version:
@@ -56,6 +58,23 @@ def main():
     import pipeline
 
     t0 = time.time()
+    try:
+        import hardware
+        _flags = hardware.cpu_flags()
+        _preset = hardware.suggested_preset()
+        _ram = hardware.summary().get('ram_gb') or 0
+    except Exception:
+        _flags, _preset, _ram = {}, {'quality': 'fast'}, 0
+
+    # bf16 is only free where the CPU has it in silicon; on older CPUs PyTorch emulates it
+    if args.dtype == 'auto':
+        args.dtype = 'fp32' if _flags.get('bf16_native') is False else 'bf16'
+    # 32 GB of RAM is the difference between a 1600 px photo set and a 2200 px one
+    if args.max_image_size <= 0:
+        args.max_image_size = 2200 if _ram >= 16 else 1600
+    if args.poisson_depth <= 0:
+        args.poisson_depth = 10 if _ram >= 16 else 9
+
     if args.multiview or ',' in args.image:
         # several photos of one object: measured photogrammetry, not a guess
         import multiview
@@ -88,6 +107,8 @@ def main():
     try:
         import hardware
         print(hardware.line())
+        print('suggested preset for this machine: %s (%s)'
+              % (_preset.get('quality'), _preset.get('why')))
     except Exception:
         pass
     res = pipeline.run(
@@ -97,7 +118,7 @@ def main():
         seg_model=args.seg, weights=args.weights, low_ram=args.low_ram,
         size_mm=args.size_mm, timings=timings,
         crop_box=[float(v) for v in args.crop_box.split(',')] if args.crop_box else None,
-        isolate=not args.no_isolate)
+        isolate=not args.no_isolate, dtype=args.dtype)
     res['timings'] = timings
     res['timings']['total_s'] = round(time.time() - t0, 1)
     print('RESULT ' + json.dumps(res))

@@ -2,6 +2,23 @@
 
 All notable changes to MORVEX. The version here always matches the VERSION file.
 
+## [2.7.0] - 2026-12-27
+
+### Changed (fitted to the machine the app actually runs on)
+- The machine line now reports whether the CPU has bf16 in silicon. `--dtype auto` (the default)
+  uses bf16 only where it is native and fp32 everywhere else, so an 11th-gen Intel CPU is not
+  paying for bf16 emulation. `--dtype bf16|fp32` forces either.
+- The window preselects the quality the machine can carry: High on 16 GB or more, Fast below.
+  The worker prints the suggestion with the reason ("16 GB RAM: room for a finer mesh").
+- Multi-photo defaults scale with RAM: 2200 px photos and Poisson depth 10 on 16 GB or more,
+  1600 px and depth 9 below. The dense stage is the one place where more RAM buys real detail.
+
+### Not changed, because it was measured and it does not help
+- Marching-cubes resolution 256 -> 384: shape IoU 0.8797 -> 0.8778, colour 0.0463 -> 0.0408 on the
+  same photo, for 2.3x the triangles.
+- Texture 1024 -> 2048: identical numbers to four decimals. A bigger machine does not make a
+  single photo more detailed; the missing detail is on the side the camera never saw.
+
 ## [2.6.3] - 2026-12-27
 
 ### Fixed (found by looking at the window screenshot from the 2.6.2 run)

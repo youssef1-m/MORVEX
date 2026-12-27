@@ -86,7 +86,12 @@ class App:
         qrow = tk.Frame(root, bg=BG)
         qrow.pack(fill='x', padx=18, pady=(12, 0))
         tk.Label(qrow, text='Quality', font=(FONT, 10, 'bold'), bg=BG, fg=TEXT).pack(anchor='w')
-        self.quality = tk.StringVar(value='fast')
+        try:
+            import hardware
+            _suggested = hardware.suggested_preset().get('quality', 'fast')
+        except Exception:
+            _suggested = 'fast'
+        self.quality = tk.StringVar(value=_suggested)
         for value, text in (('fast', 'Fast   -  about 1-2 minutes'),
                             ('high', 'High   -  more detail, about 4-6 minutes')):
             tk.Radiobutton(qrow, text=text, value=value, variable=self.quality,

@@ -61,6 +61,55 @@ def cuda_available():
         return False
 
 
+def cpu_flags():
+    """Which fast-math instruction sets the CPU actually has.
+
+    bf16 inference is only native on CPUs with avx512_bf16 (Cooper Lake and later Intel,
+    Zen 4 and later AMD) or amx_bf16. On anything older PyTorch has to emulate it, so fp32
+    is the safer default there. This is a fact about the machine, not a guess about speed.
+    """
+    flags = set()
+    try:
+        if os.name == 'nt':
+            # Windows has no /proc/cpuinfo; ask .NET through PowerShell for the feature list
+            out = subprocess.run(['powershell', '-NoProfile', '-Command',
+                                  '(Get-CimInstance Win32_Processor).Name'],
+                                 capture_output=True, text=True, timeout=20).stdout
+            name = (out or '').strip()
+            return {'name': name, 'avx512': 'avx512' in name.lower(),
+                    'bf16_native': None, 'source': 'name only'}
+        with open('/proc/cpuinfo') as f:
+            for line in f:
+                if line.startswith('flags'):
+                    flags = set(line.split(':', 1)[1].split())
+                    break
+    except Exception:
+        pass
+    return {'name': platform.processor() or platform.machine(),
+            'avx512': bool({'avx512f'} & flags),
+            'bf16_native': bool({'avx512_bf16', 'amx_bf16'} & flags),
+            'source': 'flags'}
+
+
+def suggested_preset():
+    """What this machine can actually carry, so the defaults stop being a guess.
+
+    Memory is the only thing that changes with the hardware here: the pipeline already
+    streams marching cubes in slabs, so a bigger machine buys a finer mesh and a bigger
+    texture, not new detail from the photo.
+    """
+    i = summary()
+    ram = i.get('ram_gb') or 0
+    if ram >= 16:
+        return {'quality': 'high', 'mc': 384, 'texture': 2048,
+                'why': '%.0f GB RAM: room for a finer mesh and a 2048 texture' % ram}
+    if ram >= 8:
+        return {'quality': 'high', 'mc': 384, 'texture': 1024,
+                'why': '%.0f GB RAM: finer mesh, keep the texture at 1024' % ram}
+    return {'quality': 'fast', 'mc': 256, 'texture': 1024,
+            'why': '%.0f GB RAM: stay at the fast preset' % ram}
+
+
 def summary():
     info = {
         'os': platform.platform(terse=True),
@@ -70,6 +119,7 @@ def summary():
         'gpus': gpu_names(),
         'cuda': cuda_available(),
         'engine': 'local CPU (TripoSR + OpenMVS)',
+        'flags': cpu_flags(),
     }
     return info
 
@@ -77,5 +127,9 @@ def summary():
 def line(info=None):
     i = info or summary()
     gpu = ', '.join(i['gpus']) if i['gpus'] else 'none reported'
-    return ('this machine: %s, %s cores, %s GB RAM, graphics: %s, CUDA usable: %s'
-            % (i['os'], i['cores'], i['ram_gb'], gpu, 'yes' if i['cuda'] else 'no'))
+    flags = i.get('flags') or {}
+    bf16 = flags.get('bf16_native')
+    bf16_txt = 'yes' if bf16 else ('no' if bf16 is False else 'unknown')
+    return ('this machine: %s, %s cores, %s GB RAM, graphics: %s, CUDA usable: %s, '
+            'native bf16: %s'
+            % (i['os'], i['cores'], i['ram_gb'], gpu, 'yes' if i['cuda'] else 'no', bf16_txt))
