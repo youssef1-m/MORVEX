@@ -43,6 +43,44 @@ def harden(m, lo=0.05, hi=0.95):
     return a
 
 
+
+def subject_mask(m, lo=0.05, hi=0.95, isolate=True):
+    """Turn a raw u2net probability map into a usable cut-out mask.
+
+    The raw map is soft: on a desk photo the whole desk sits at 0.5-0.7, so a
+    plain threshold-and-keep leaves the clutter in the conditioning image and
+    the model reconstructs the clutter too. Binarise at 0.5, close small gaps,
+    then keep the largest connected blob (and any blob whose bounding box sits
+    inside it) so separate objects in the frame are dropped.
+    """
+    a = (harden(m, lo, hi) > 0.5)
+    try:
+        from scipy.ndimage import binary_closing, binary_opening, label
+    except Exception:
+        return a.astype(np.float32)
+    b = binary_closing(a, iterations=2)
+    b = binary_opening(b, iterations=1)
+    if not isolate:
+        return b.astype(np.float32)
+    lab, n = label(b)
+    if n <= 1:
+        return b.astype(np.float32)
+    sizes = np.bincount(lab.ravel())
+    sizes[0] = 0
+    big = int(sizes.argmax())
+    ys, xs = np.where(lab == big)
+    y0, y1, x0, x1 = ys.min(), ys.max(), xs.min(), xs.max()
+    keep = np.zeros(n + 1, bool)
+    keep[big] = True
+    for i in range(1, n + 1):
+        if i == big:
+            continue
+        yy, xx = np.where(lab == i)
+        if yy.min() >= y0 and yy.max() <= y1 and xx.min() >= x0 and xx.max() <= x1:
+            keep[i] = True
+    return keep[lab].astype(np.float32)
+
+
 def subject_bbox(m, thresh=0.5, margin=0.06, min_frac=0.02):
     """Bounding box of the subject with a relative margin, clamped to the image."""
     ys, xs = np.where(m > thresh)
@@ -91,7 +129,7 @@ def embedded_alpha(img):
 def prepare(rgb, seg, crop=True, out_size=512, alpha=None):
     """rgb uint8 HxWx3 -> (rgb512 uint8, alpha512 float32) composited-ready."""
     if alpha is None:
-        alpha = harden(seg.mask(rgb))
+        alpha = subject_mask(seg.mask(rgb))
     if crop:
         box = subject_bbox(alpha)
         rgb, alpha = crop_square(rgb, alpha, box)

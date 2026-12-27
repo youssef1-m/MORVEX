@@ -37,6 +37,8 @@ def main():
                     help='multi-photo only: dense engine choice, reported in the result')
     ap.add_argument('--formats', default='stl,glb,blend',
                     help='files to write: stl,glb,obj,ply,fbx,3mf,blend (comma separated)')
+    ap.add_argument('--no-isolate', action='store_true',
+                    help='keep every object the photo contains instead of only the main one')
     ap.add_argument('--quality', default='fast', choices=['fast', 'high'],
                     help='fast = about 1-2 minutes; high = more detail, about 4-6 minutes')
     ap.add_argument('--poisson-depth', type=int, default=9,
@@ -94,7 +96,8 @@ def main():
         smooth=quality['smooth'], formats=args.formats,
         seg_model=args.seg, weights=args.weights, low_ram=args.low_ram,
         size_mm=args.size_mm, timings=timings,
-        crop_box=[float(v) for v in args.crop_box.split(',')] if args.crop_box else None)
+        crop_box=[float(v) for v in args.crop_box.split(',')] if args.crop_box else None,
+        isolate=not args.no_isolate)
     res['timings'] = timings
     res['timings']['total_s'] = round(time.time() - t0, 1)
     print('RESULT ' + json.dumps(res))

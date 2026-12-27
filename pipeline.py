@@ -221,7 +221,7 @@ def apply_crop_box(rgb, alpha, box):
 def run(image_path, outdir, mc=256, texture_res=1024, crop=True, do_texture=True,
         seg_model='u2net', weights=None, low_ram=False, size_mm=100.0, timings=None,
         project=True, name=None, smooth=2, dtype='bf16', crop_box=None, clean=True,
-        formats=None, carve=False):
+        formats=None, carve=False, isolate=True):
     import trimesh
     from PIL import Image
     import cutout, texture, render, metrics
@@ -237,12 +237,12 @@ def run(image_path, outdir, mc=256, texture_res=1024, crop=True, do_texture=True
     seg = cutout.Segmenter(seg_path)
     alpha = cutout.embedded_alpha(_im)
     if alpha is None:
-        alpha = cutout.harden(seg.mask(rgb_in))
+        alpha = cutout.subject_mask(seg.mask(rgb_in), isolate=isolate)
     if crop_box:
         # manual subject box first, then segment inside it: the user knows which
         # object they mean, the model does not
         rgb_in, alpha = apply_crop_box(rgb_in, alpha, crop_box)
-        alpha = cutout.harden(seg.mask(rgb_in))
+        alpha = cutout.subject_mask(seg.mask(rgb_in), isolate=isolate)
     rgb, alpha = cutout.prepare(rgb_in, seg, crop=crop, out_size=512, alpha=alpha)
     Image.fromarray(rgb).save(os.path.join(outdir, 'input_prepared.png'))
     Image.fromarray((alpha * 255).astype(np.uint8)).save(os.path.join(outdir, 'mask.png'))
