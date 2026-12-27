@@ -2,6 +2,18 @@
 
 All notable changes to MORVEX. The version here always matches the VERSION file.
 
+## [2.7.2] - 2026-12-27
+
+### Reverted, with the measurement that forced it
+- 2.7.1 chose the float type by timing a 768x768 matrix multiply. On the Windows runner that
+  probe picked fp32, and the real work got **82x slower**: the reconstruct step took 961.5 s in
+  fp32 against 11.7 s in bf16 on the same runner. A big matmul is not this workload (the encoder
+  is convolution-heavy and memory-bound), so the probe was measuring the wrong thing. bf16 is the
+  default again everywhere, and `--dtype fp32` stays as an escape hatch.
+- The window no longer preselects High on big-RAM machines. Measured, High is 0.8797 -> 0.8778
+  shape IoU for 2.3x the triangles, and on the 16 GB runner it turned a 44 s job into a 1004 s
+  job for no gain. Fast is the default on every machine now, and the suggestion line says why.
+
 ## [2.7.1] - 2026-12-27
 
 ### Fixed

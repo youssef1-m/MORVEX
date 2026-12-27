@@ -130,11 +130,12 @@ def suggested_preset():
     i = summary()
     ram = i.get('ram_gb') or 0
     if ram >= 16:
-        return {'quality': 'high', 'mc': 384, 'texture': 2048,
-                'why': '%.0f GB RAM: room for a finer mesh and a 2048 texture' % ram}
+        return {'quality': 'fast', 'mc': 256, 'texture': 1024,
+                'why': '%.0f GB RAM: Fast is still the right default - High adds triangles, '
+                       'not detail (measured 0.8797 -> 0.8778 shape IoU)' % ram}
     if ram >= 8:
-        return {'quality': 'high', 'mc': 384, 'texture': 1024,
-                'why': '%.0f GB RAM: finer mesh, keep the texture at 1024' % ram}
+        return {'quality': 'fast', 'mc': 256, 'texture': 1024,
+                'why': '%.0f GB RAM: Fast is the right default' % ram}
     return {'quality': 'fast', 'mc': 256, 'texture': 1024,
             'why': '%.0f GB RAM: stay at the fast preset' % ram}
 

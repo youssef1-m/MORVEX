@@ -66,16 +66,13 @@ def main():
     except Exception:
         _flags, _preset, _ram = {}, {'quality': 'fast'}, 0
 
-    # bf16 is only free where the CPU has it in silicon; on older CPUs PyTorch emulates it.
-    # A flag file is not available on Windows, so time both and use the winner.
+    # bf16 stays the default. Measured on the Windows runner: the reconstruct step took 11.7 s in
+    # bf16 and 961.5 s in fp32 on the same class of machine, so oneDNN's bf16 path wins even where
+    # the CPU has no bf16 in silicon. A matmul micro-benchmark says the opposite and is wrong for
+    # this workload, which is why it is gone. --dtype fp32 remains as an escape hatch.
     _probe = {}
     if args.dtype == 'auto':
-        try:
-            import hardware
-            _probe = hardware.probe_dtype()
-        except Exception:
-            _probe = {}
-        args.dtype = _probe.get('dtype', 'bf16')
+        args.dtype = 'bf16'
     # 32 GB of RAM is the difference between a 1600 px photo set and a 2200 px one
     if args.max_image_size <= 0:
         args.max_image_size = 2200 if _ram >= 16 else 1600
