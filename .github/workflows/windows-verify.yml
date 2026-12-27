@@ -100,7 +100,19 @@ jobs:
           $env:TRIPOSR_DIR  = "C:\m\MORVEX\weights"
           $env:MORVEX_MODELS= "C:\m\MORVEX\weights"
           New-Item -ItemType Directory -Force -Path C:\m\out | Out-Null
-          Invoke-WebRequest -Uri "https://raw.githubusercontent.com/VAST-AI-Research/TripoSR/main/examples/chair.png" -OutFile C:\m\chair.png
+          # raw.githubusercontent.com returns 503 Backend.max_conn under load; a single
+          # flaky fetch used to fail the whole run before any work started
+          $ok = $false
+          foreach ($try in 1..5) {
+            try {
+              Invoke-WebRequest -Uri "https://raw.githubusercontent.com/VAST-AI-Research/TripoSR/main/examples/chair.png" -OutFile C:\m\chair.png -ErrorAction Stop
+              $ok = $true; break
+            } catch {
+              Write-Host "fetch attempt $try failed: $($_.Exception.Message)"
+              Start-Sleep -Seconds (5 * $try)
+            }
+          }
+          if (-not $ok) { throw "could not download the test photo after 5 attempts" }
           $sw = [Diagnostics.Stopwatch]::StartNew()
           C:\m\MORVEX\python\python.exe C:\m\MORVEX\app\worker.py C:\m\chair.png C:\m\out\chair --mc 160 --texture 512 --weights C:\m\MORVEX\weights\model_bf16.ckpt 2>&1 | Tee-Object -FilePath C:\m\single.log
           $sw.Stop()
@@ -110,7 +122,17 @@ jobs:
       - name: Fetch a real photo set (AliceVision Monstree, 41 photos)
         shell: pwsh
         run: |
-          git clone --depth 1 https://github.com/alicevision/dataset_monstree.git C:\m\monstree
+          $ok = $false
+          foreach ($try in 1..4) {
+            try {
+              git clone --depth 1 https://github.com/alicevision/dataset_monstree.git C:\m\monstree
+              if (Test-Path C:\m\monstree) { $ok = $true; break }
+            } catch {
+              Write-Host "clone attempt $try failed: $($_.Exception.Message)"
+            }
+            Start-Sleep -Seconds (5 * $try)
+          }
+          if (-not $ok) { throw "could not clone the Monstree photo set after 4 attempts" }
           $env:PYTHONPATH = "C:\m\MORVEX\app"
           @'
           from PIL import Image
@@ -165,7 +187,19 @@ jobs:
           $env:MORVEX_MODELS = "C:\m\MORVEX\weights"
           New-Item -ItemType Directory -Force -Path C:\m\out | Out-Null
           if (-not (Test-Path C:\m\chair.png)) {
-            Invoke-WebRequest -Uri "https://raw.githubusercontent.com/VAST-AI-Research/TripoSR/main/examples/chair.png" -OutFile C:\m\chair.png
+            # raw.githubusercontent.com returns 503 Backend.max_conn under load; a single
+          # flaky fetch used to fail the whole run before any work started
+          $ok = $false
+          foreach ($try in 1..5) {
+            try {
+              Invoke-WebRequest -Uri "https://raw.githubusercontent.com/VAST-AI-Research/TripoSR/main/examples/chair.png" -OutFile C:\m\chair.png -ErrorAction Stop
+              $ok = $true; break
+            } catch {
+              Write-Host "fetch attempt $try failed: $($_.Exception.Message)"
+              Start-Sleep -Seconds (5 * $try)
+            }
+          }
+          if (-not $ok) { throw "could not download the test photo after 5 attempts" }
           }
           @'
           import os, sys, time, json
