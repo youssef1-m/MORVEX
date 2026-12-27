@@ -59,8 +59,16 @@ class App:
         root.configure(bg=BG)
         self.set_icon(root)
         _dark_title_bar(root)
-        root.geometry('620x730')
-        root.minsize(560, 640)
+        # fit the window to the screen it is actually on: a 768-tall screen (or a VM window
+        # inside one) with a taskbar leaves under 730 px, and the machine line sits at the bottom
+        try:
+            _sw, _sh = root.winfo_screenwidth(), root.winfo_screenheight()
+        except Exception:
+            _sw, _sh = 1280, 800
+        _w = max(520, min(620, _sw - 40))
+        _h = max(460, min(730, _sh - 90))
+        root.geometry('%dx%d' % (_w, _h))
+        root.minsize(min(560, _w), min(640, _h))
 
         self.header_img = self._load_header(root)
         if self.header_img is not None:

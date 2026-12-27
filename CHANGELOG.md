@@ -2,6 +2,14 @@
 
 All notable changes to MORVEX. The version here always matches the VERSION file.
 
+## [2.8.1] - 2026-12-27
+
+### Fixed
+- The window now fits the screen it opens on instead of assuming 730 px are available. On a
+  768-tall display, or inside a VM window, the taskbar left less than that, so the machine line and
+  the log sat under the bottom edge. Height and width are clamped to the actual screen, and the
+  minimum size is clamped too so a small screen cannot be over-constrained.
+
 ## [2.8.0] - 2026-12-27
 
 ### Multi-photo becomes something a person can use
