@@ -2,6 +2,20 @@
 
 All notable changes to MORVEX. The version here always matches the VERSION file.
 
+## [2.8.2] - 2026-12-28
+
+### Documentation and licence compliance, no engine changes
+- `THIRD_PARTY_NOTICES.md` lists every component in the portable folder with its version, licence
+  and source link, read from each installed package's own metadata. That is 95 Python packages
+  plus bpy, OpenMVS, the TripoSR engine and weights, U2Net, the DINOv2 config and the Python
+  runtime.
+- The full licence texts now ship **inside** the portable folder at `MORVEX/LICENSES/` (GPL-2.0,
+  GPL-3.0, AGPL-3.0, LGPL-2.1, MPL-2.0, Apache-2.0, BSD-3-Clause, MIT, PSF-2.0), instead of being
+  a link someone has to chase. `README.txt` inside the folder points at them.
+- The README licence section now says plainly that the source is MIT while the folder carries
+  Blender (GPL-3.0) and OpenMVS (AGPL-3.0), with both source links, and that neither is stripped
+  because offline-first is the point of the app.
+
 ## [2.8.1] - 2026-12-27
 
 ### Fixed

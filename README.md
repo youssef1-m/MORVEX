@@ -282,6 +282,19 @@ Design notes worth knowing if you touch the code:
 
 ## Licence
 
-MIT. See [LICENSE](LICENSE). Bundled third-party components keep their own licences: TripoSR (MIT), U2Net/Silueta (MIT), PyTorch (BSD-3-Clause), onnxruntime, trimesh, numpy, Pillow.
+MORVEX's own source is MIT. See [LICENSE](LICENSE).
 
-The model weights are not in this repository (2 GB of binaries); they are included in the portable release folder.
+The portable folder ships other people's work under their own licences, and the two biggest pieces
+are copyleft: **Blender as a Python module (bpy 4.2, GPL-3.0)** is what writes the `.blend` and
+`.fbx` files, and **OpenMVS 2.4 (AGPL-3.0)** is what the multi-photo dense path runs. Both are
+included so the app works offline with nothing to install, and both keep their licences: source is
+at [blender.org/download/source-code](https://www.blender.org/download/source-code/) and
+[github.com/cdcseacave/openMVS](https://github.com/cdcseacave/openMVS).
+
+Every bundled component, with version, licence and source link, is listed in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The full licence texts are in
+[LICENSES/](LICENSES/) and inside the portable folder at `MORVEX/LICENSES/`, so they travel with the
+download instead of being a link someone has to chase.
+
+The model weights are not in this repository (2 GB of binaries); they are included in the portable
+release folder.

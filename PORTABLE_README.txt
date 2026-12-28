@@ -16,3 +16,11 @@ backgrounds. One photo cannot show the back of an object; that part is a guess.
 
 If Windows shows a warning about an unknown publisher, that is because the
 program is not code-signed; choose "More info" then "Run anyway".
+
+Licences
+--------
+MORVEX's own code is MIT (app\LICENSE). This folder also contains Blender as a Python module
+(bpy 4.2, GPL-3.0, in python\Lib\site-packages\bpy) which writes the .blend and .fbx files, and
+the OpenMVS 2.4 executables (AGPL-3.0, in openmvs\) which the multi-photo dense path runs. Every
+component and its source link is listed in app\THIRD_PARTY_NOTICES.md, and the full licence texts
+are in the LICENSES folder next to this file. They travel with the download on purpose.
